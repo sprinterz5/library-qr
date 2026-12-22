@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Request, Form, Query
 from fastapi.responses import HTMLResponse, JSONResponse
+from app.core.templates import templates
 from app.core.database import db, save_reader_name
 from app.core.config import MAX_DAYS
 from app.core.utils import notify_activity, logger
@@ -7,7 +8,6 @@ from app.core.rpa import rpa
 from app.core.admin_auth import client_ip
 import datetime
 import time
-from html import escape
 
 router = APIRouter()
 
@@ -97,6 +97,9 @@ async def rpa_return(request: Request):
     result = await rpa.return_item(barcode)
     return JSONResponse(result)
 
+def _result(request: Request, ok: bool, title: str, message: str, status_code: int = 200):
+    return templates.TemplateResponse(request, "scan_result.html", {"ok": ok, "title": title, "message": message}, status_code=status_code)
+
 @router.post("/submit", response_class=HTMLResponse)
 async def submit(
     request: Request,
@@ -123,7 +126,7 @@ async def submit(
         loan_days_int = 1
 
     if action not in ("issue", "return") or not barcode:
-        return HTMLResponse("<h3>⚠️ Unknown action or empty barcode</h3><p><a href='/scan'>Back</a></p>", status_code=400)
+        return _result(request, False, "Nothing was sent", "Scan the book or type its barcode first.", 400)
 
     if action == "return":
         rid = int(reader_id) if reader_id.isascii() and reader_id.isdigit() else None
@@ -135,31 +138,10 @@ async def submit(
                 (barcode, rid, card_barcode if card_barcode else None, "PENDING", now, client_ip(request), request.headers.get("user-agent", "")),
             )
 
-        return HTMLResponse("""
-        <html>
-          <head>
-            <meta charset="utf-8"/>
-            <meta name="viewport" content="width=device-width, initial-scale=1"/>
-          </head>
-          <body style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:#0b0f14;color:#e7edf5;margin:0;">
-            <div style="max-width:480px;margin:40px auto;padding:16px;">
-              <div style="background:#0f1623;border:1px solid #1f2b40;border-radius:18px;padding:18px;text-align:center;">
-                <h2 style="margin:0 0 8px;font-size:20px;">✅ Return request sent</h2>
-                <p style="margin:0 0 12px;font-size:14px;color:#9fb0c5;">
-                  Hand the book to the librarian. The return is confirmed once they have it.
-                </p>
-                <button onclick="window.location.href='/scan'"
-                        style="margin-top:8px;padding:12px 18px;border-radius:999px;border:none;background:#1d4ed8;color:#fff;font-size:15px;font-weight:500;width:100%;max-width:260px;cursor:pointer;">
-                  ← Back to scan
-                </button>
-              </div>
-            </div>
-          </body>
-        </html>
-        """)
+        return _result(request, True, "Return request sent", "Hand the book to the librarian. The return is confirmed once they have it.")
 
     if action == "issue" and not card_barcode:
-        return HTMLResponse("<h3>⚠️ Enter the last 5 digits of your card first</h3><p><a href='/scan'>Back</a></p>", status_code=400)
+        return _result(request, False, "Nothing was sent", "Enter the last 5 digits of your card first.", 400)
 
     rid = None
     if reader_id:
@@ -191,51 +173,9 @@ async def submit(
                     request.headers.get("user-agent", "")
                 )
             )
-        return HTMLResponse(f"""
-        <html>
-          <head>
-            <meta charset="utf-8"/>
-            <meta name="viewport" content="width=device-width, initial-scale=1"/>
-          </head>
-          <body style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:#0b0f14;color:#e7edf5;margin:0;">
-            <div style="max-width:480px;margin:40px auto;padding:16px;">
-              <div style="background:#0f1623;border:1px solid #1f2b40;border-radius:18px;padding:18px;text-align:center;">
-                <h2 style="margin:0 0 8px;font-size:20px;">✅ ISSUED</h2>
-                <p style="margin:0 0 12px;font-size:14px;color:#9fb0c5;">
-                  {escape(str(r_issue_result.get('message') or 'Book issued successfully'))}
-                </p>
-                <button onclick="window.location.href='/scan'"
-                        style="margin-top:8px;padding:12px 18px;border-radius:999px;border:none;background:#1d4ed8;color:#fff;font-size:15px;font-weight:500;width:100%;max-width:260px;cursor:pointer;">
-                  ← Back to scan
-                </button>
-              </div>
-            </div>
-          </body>
-        </html>
-        """)
+        return _result(request, True, "Book issued", str(r_issue_result.get("message") or "Book issued successfully"))
     else:
-        return HTMLResponse(f"""
-        <html>
-          <head>
-            <meta charset="utf-8"/>
-            <meta name="viewport" content="width=device-width, initial-scale=1"/>
-          </head>
-          <body style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:#0b0f14;color:#e7edf5;margin:0;">
-            <div style="max-width:480px;margin:40px auto;padding:16px;">
-              <div style="background:#241216;border:1px solid #4b1f25;border-radius:18px;padding:18px;text-align:center;">
-                <h2 style="margin:0 0 8px;font-size:20px;">❌ ISSUE FAILED</h2>
-                <p style="margin:0 0 12px;font-size:14px;color:#fca5a5;">
-                  {escape(str(r_issue_result.get('message') or 'Issue failed'))}
-                </p>
-                <button onclick="window.location.href='/scan'"
-                        style="margin-top:8px;padding:12px 18px;border-radius:999px;border:none;background:#1d4ed8;color:#fff;font-size:15px;font-weight:500;width:100%;max-width:260px;cursor:pointer;">
-                  ← Back to scan
-                </button>
-              </div>
-            </div>
-          </body>
-        </html>
-        """)
+        return _result(request, False, "The book was not issued", str(r_issue_result.get("message") or "Issue failed"))
 
 @router.get("/diag/issue")
 async def diag_issue(reader_id: int, barcode: str, loan_days: int = 2):

@@ -1,0 +1,23 @@
+{# Bottom menu on phones. `here` is set by the page: home, scan, events or empty. #}
+<nav class="mnav" aria-label="Main menu">
+    <a href="/" data-mnav="home"{% if here == "home" %} class="active"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</a>
+    <a href="/#search" data-mnav="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/></svg>Search</a>
+    <a href="/scan"{% if here == "scan" %} class="active"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>Scan</a>
+    <a href="/events"{% if here == "events" %} class="active"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg>Events</a>
+    <button type="button" id="mnavMore" data-mnav="more" aria-expanded="false" aria-controls="mnavSheet">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</button>
+</nav>
+<div class="mnav-backdrop" id="mnavBackdrop" hidden></div>
+<div class="mnav-sheet" id="mnavSheet" hidden>
+    <a href="/#borrowing">Borrowing</a>
+    <a href="/#resources">Resources</a>
+    <a href="/#referencing">Referencing</a>
+    <a href="/#contact">Hours &amp; Contact</a>
+    <a href="/#about">About the library</a>
+    <a href="/book-club">Book Club</a>
+</div>
+<script src="/static/js/mobile-nav.js?v={{ asset_version }}"></script>

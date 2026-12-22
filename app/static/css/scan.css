@@ -246,80 +246,190 @@
         word-break: break-word
     }
 
-    .barcode-wrapper {
-        position: relative
+    [hidden] {
+        display: none !important
     }
 
-    .barcode-wrapper input {
-        padding-right: 70px
-    }
-
-    #qr-camera-btn {
-        position: absolute;
-        right: 8px;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 50px;
-        height: 50px;
-        border: 2px solid var(--primary);
-        background: var(--bg-white);
-        border-radius: 10px;
+    /* Steps */
+    .step h2 {
         display: flex;
         align-items: center;
-        justify-content: center;
-        cursor: pointer;
+        gap: 10px;
+        font-size: 17px;
+        line-height: 1.3
+    }
+
+    .step-num {
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #eff6ff;
+        color: var(--primary);
+        font-size: 14px;
+        font-weight: 700
+    }
+
+    .step.done .step-num {
+        background: var(--success);
+        color: white;
+        font-size: 0
+    }
+
+    .step.done .step-num::after {
+        content: "✓";
+        font-size: 15px
+    }
+
+    .step-msg {
+        font-size: 14px;
+        color: var(--text-dark)
+    }
+
+    .step-msg:not(:empty) {
+        margin-top: 12px
+    }
+
+    .digits {
         font-size: 22px;
-        z-index: 10;
-        -webkit-tap-highlight-color: transparent;
+        text-align: center;
+        letter-spacing: 4px
+    }
+
+    .chosen {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: #ecfdf5
+    }
+
+    .chosen b,
+    .chosen span {
+        display: block;
+        overflow-wrap: anywhere
+    }
+
+    .chosen span {
+        font-size: 13px;
+        color: var(--text-muted)
+    }
+
+    .chosen button,
+    .barcode-wrapper button {
+        width: auto;
+        padding: 10px 14px;
+        font-size: 14px
+    }
+
+    .scan-btn {
+        margin-top: 14px;
+        padding: 18px;
+        background: var(--primary);
+        color: white;
+        font-size: 17px;
         touch-action: manipulation
     }
 
-    #qr-camera-btn:hover {
-        background: var(--bg-light);
-        border-color: var(--primary-dark)
+    .scan-btn:hover {
+        background: var(--primary-dark)
     }
 
     #qr-reader {
-        position: absolute;
-        right: 8px;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 50px;
-        height: 50px;
-        border: 2px solid var(--primary);
-        background: var(--bg-white);
-        border-radius: 10px;
+        margin: 14px 0 10px;
+        min-height: 240px;
+        border-radius: 12px;
         overflow: hidden;
-        z-index: 2;
-        display: none
+        background: #0f172a
     }
 
-    #qr-reader.active {
-        width: 200px;
-        height: 200px;
-        right: 8px;
-        top: auto;
-        bottom: calc(100% + 8px);
-        transform: none
+    .barcode-wrapper {
+        display: flex;
+        gap: 8px
     }
 
-    @media (max-width:720px) {
-        .barcode-wrapper input {
-            padding-right: 70px
+    .barcode-wrapper input {
+        flex: 1;
+        min-width: 0
+    }
+
+    .btnrow button {
+        position: relative
+    }
+
+    .btnrow .not-ready {
+        opacity: .45
+    }
+
+    button:focus-visible,
+    a:focus-visible {
+        outline: 3px solid rgba(0, 85, 183, .35);
+        outline-offset: 2px
+    }
+
+    /* Result page after borrowing or returning */
+    .outcome {
+        text-align: center
+    }
+
+    .outcome-icon {
+        display: grid;
+        place-items: center;
+        width: 56px;
+        height: 56px;
+        margin: 4px auto 14px;
+        border-radius: 50%;
+        background: #ecfdf5;
+        color: #047857;
+        font-size: 28px
+    }
+
+    .outcome.failed .outcome-icon {
+        background: #fef2f2;
+        color: #b91c1c
+    }
+
+    .outcome h2 {
+        font-size: 21px
+    }
+
+    .outcome p {
+        margin: 8px 0 20px;
+        color: var(--text-muted)
+    }
+
+    .outcome a {
+        display: block;
+        padding: 14px;
+        border-radius: 10px;
+        background: var(--primary);
+        color: white;
+        font-weight: 600;
+        text-decoration: none
+    }
+
+    @media (max-width: 720px) {
+        .wrap {
+            padding: 0 14px 14px
         }
 
-        #qr-camera-btn,
-        #qr-reader {
-            width: 52px;
-            height: 52px;
-            right: 8px;
-            font-size: 20px
+        .header {
+            padding: 12px 16px;
+            margin-bottom: 0
         }
 
-        #qr-reader.active {
-            width: 200px;
-            height: 200px;
-            right: 8px
+        .header-title {
+            font-size: 18px
+        }
+
+        .card {
+            padding: 18px;
+            margin: 12px 0
         }
     }
 

@@ -8,6 +8,7 @@
     content="Coventry University Kazakhstan Library - Access books, e-resources, and library services" />
 <link rel="stylesheet" href="/static/css/main.css?v={{ asset_version }}">
 <link rel="stylesheet" href="/static/css/chat.css?v={{ asset_version }}">
+<link rel="stylesheet" href="/static/css/mobile-nav.css?v={{ asset_version }}">
 {% endblock %}
 
 {% block content %}
@@ -33,43 +34,55 @@
 
 <!-- HOME SECTION -->
 <section id="home" class="home-section">
+    <!-- Book search -->
+    <div class="hero search-hero">
+        <div class="search-panel">
+            <a href="#contact" id="openStatus" class="open-status{% if opening.open %} is-open{% endif %}"
+                data-changes-in="{{ opening.changes_in }}"><span>{{ opening.text }}</span></a>
+            <h1>Find a book in the library</h1>
+            <form id="bookSearch" class="book-search" role="search">
+                <input id="bookQuery" type="search" maxlength="100" autocomplete="off" enterkeyhint="search"
+                    placeholder="Title, author or topic" aria-label="Title, author or topic" />
+                <button type="submit">Search</button>
+            </form>
+            <div class="book-status-row">
+                <p id="bookStatus" role="status"></p>
+                <button type="button" id="bookClear" class="book-clear" hidden>Clear</button>
+            </div>
+            <ul id="bookResults" class="book-results"></ul>
+            <button type="button" id="bookMore" class="book-more" hidden>Show more books</button>
+        </div>
+    </div>
+
     <!-- Hero Section -->
-    <div class="hero">
+    <div class="hero hero-cards">
         <div class="hero-grid">
-            <a href="https://coventry.elibra.kz/" target="_blank" class="hero-card hero-card-elibra">
-                <!-- KZ Flag -->
-                <img src="https://flagcdn.com/w160/kz.png" alt="Kazakhstan Flag" class="hero-card-icon">
-                <svg class="hero-card-external" width="25" height="20" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2">
+            <a href="https://coventry.elibra.kz/" target="_blank" rel="noopener" class="hero-card hero-card-elibra">
+                <img src="https://flagcdn.com/w160/kz.png" alt="" class="hero-card-icon">
+                <svg class="hero-card-external" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" aria-hidden="true">
                     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                     <polyline points="15 3 21 3 21 9" />
                     <line x1="10" y1="14" x2="21" y2="3" />
                 </svg>
-                <h3>Catalogue of Print Books</h3>
-                <p>Access the main library catalogue for Coventry University Kazakhstan. Search and borrow physical
-                    books available on campus.</p>
-                <span class="hero-card-btn">Open Catalogue →</span>
+                <div>
+                    <h3>Catalogue of Print Books</h3>
+                    <p>The full catalogue of books on campus, with your eLibra account.</p>
+                </div>
             </a>
-            <a href="https://libguides.coventry.ac.uk/partners/resources" target="_blank"
+            <a href="https://libguides.coventry.ac.uk/partners/resources" target="_blank" rel="noopener"
                 class="hero-card hero-card-uk">
-                <!-- UK Flag -->
-                <img src="https://flagcdn.com/w160/gb.png" alt="UK Flag" class="hero-card-icon">
-                <svg class="hero-card-external" width="20" height="20" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2">
+                <img src="https://flagcdn.com/w160/gb.png" alt="" class="hero-card-icon">
+                <svg class="hero-card-external" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2" aria-hidden="true">
                     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                     <polyline points="15 3 21 3 21 9" />
                     <line x1="10" y1="14" x2="21" y2="3" />
                 </svg>
-                <svg class="hero-card-external" width="20" height="20" viewBox="0 0 24 24" fill="none"
-                    stroke="currentColor" stroke-width="2">
-                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                    <polyline points="15 3 21 3 21 9" />
-                    <line x1="10" y1="14" x2="21" y2="3" />
-                </svg>
-                <h3>E-Resources & Databases</h3>
-                <p>Access e-books, journals, and digital resources from Coventry University UK available to partner
-                    institutions.</p>
-                <span class="hero-card-btn">View Resources →</span>
+                <div>
+                    <h3>E-Resources & Databases</h3>
+                    <p>E-books, journals and databases from Coventry University UK.</p>
+                </div>
             </a>
         </div>
     </div>
@@ -725,9 +738,11 @@
 <footer class="footer">
     <p>© {{ current_year() }} Coventry University Kazakhstan Library</p>
 </footer>
+{% with here="home" %}{% include "_mobile_nav.html" %}{% endwith %}
 {% endblock %}
 
 {% block scripts %}
 <script src="/static/js/main.js?v={{ asset_version }}"></script>
+<script src="/static/js/home.js?v={{ asset_version }}"></script>
 <script src="/static/js/chat.js?v={{ asset_version }}"></script>
 {% endblock %}

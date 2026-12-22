@@ -878,7 +878,7 @@ def _elibra_item_to_context(item: dict[str, Any]) -> dict[str, Any]:
         "text": text,
         "source": "elibra_live_catalog",
         "score": 1.0,
-        "title": " ".join(part for part in [title, subtitle] if part),
+        "title": ": ".join(part for part in [title, subtitle] if part),
         "author": author,
         "classification_number": classification_number,
         "source_type": "book",

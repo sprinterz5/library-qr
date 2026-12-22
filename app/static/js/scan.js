@@ -4,38 +4,40 @@ const CARDCODE_PREFIX = window.CARDCODE_PREFIX || "21000000";
 function qs(name) {
     return new URLSearchParams(window.location.search).get(name) || "";
 }
-function setStatus(msg, isLoading = false) {
-    const statusEl = document.getElementById("status");
-    statusEl.innerText = msg || "";
-    if (isLoading) {
-        statusEl.className = "status-loading";
-    } else {
-        statusEl.className = "";
+// Each message appears next to the step it is about: "cardStatus", "bookStatus" or "status".
+function setStatus(msg, isLoading = false, where = "status") {
+    for (const id of ["cardStatus", "bookStatus", "status"]) {
+        const el = document.getElementById(id);
+        el.innerText = id === where ? (msg || "") : "";
+        el.classList.toggle("status-loading", id === where && isLoading);
     }
+}
+
+// Tick finished steps and show which buttons are ready.
+function updateSteps() {
+    const hasCard = Boolean(document.getElementById("card_barcode").value);
+    const hasBook = Boolean(document.getElementById("barcode").value.trim());
+    document.getElementById("stepCard").classList.toggle("done", hasCard);
+    document.getElementById("stepBook").classList.toggle("done", hasBook);
+    document.getElementById("barcodeClear").hidden = !hasBook;
+    document.getElementById("btnIssue").classList.toggle("not-ready", !(hasCard && hasBook));
+    document.getElementById("btnReturn").classList.toggle("not-ready", !hasBook);
+}
+
+function showReader(name, card) {
+    document.getElementById("readerName").innerText = name || "Card saved";
+    document.getElementById("readerCardcode").innerText = "Card " + card;
+    document.getElementById("readerResult").hidden = false;
+    document.getElementById("cardEntry").hidden = true;
 }
 
 function loadSavedReader() {
     try {
-        const saved = localStorage.getItem(KEY_READER);
-        if (saved) {
-            const data = JSON.parse(saved);
-            if (data.card_barcode) {
-                document.getElementById("card_barcode").value = String(data.card_barcode);
-                const cardcode = String(data.card_barcode);
-                if (cardcode.length >= 5) {
-                    const suffix = cardcode.slice(-5);
-                    document.getElementById("cardcodeSuffix").value = suffix;
-                    if (data.name && data.card_barcode) {
-                        document.getElementById("readerName").innerText = data.name + ": " + data.card_barcode;
-                        document.getElementById("readerCardcode").innerText = "Cardcode: " + data.card_barcode;
-                        document.getElementById("readerResult").style.display = "block";
-                    }
-                }
-            }
-            if (data.reader_id) {
-                document.getElementById("reader_id").value = String(data.reader_id);
-            }
-        }
+        const data = JSON.parse(localStorage.getItem(KEY_READER) || "null");
+        if (!data || !data.card_barcode) return;
+        document.getElementById("card_barcode").value = String(data.card_barcode);
+        document.getElementById("reader_id").value = String(data.reader_id || "");
+        showReader(data.name, data.card_barcode);
     } catch (e) {
         console.error("Error loading saved reader:", e);
     }
@@ -49,14 +51,19 @@ function clearReader() {
     }
     document.getElementById("reader_id").value = "";
     document.getElementById("card_barcode").value = "";
-    document.getElementById("cardcodeSuffix").value = "";
-    document.getElementById("readerResult").style.display = "none";
-    setStatus("Reader cleared. Enter the last 5 digits of your card.");
+    document.getElementById("readerResult").hidden = true;
+    document.getElementById("cardEntry").hidden = false;
+    const input = document.getElementById("cardcodeSuffix");
+    input.value = "";
+    input.focus();
+    setStatus("");
+    updateSteps();
 }
 
 function clearBarcode() {
     document.getElementById("barcode").value = "";
-    setStatus("Barcode cleared");
+    setStatus("");
+    updateSteps();
 }
 
 let isSearchingReader = false;
@@ -65,7 +72,7 @@ let isSubmitting = false;
 async function searchByCardcodeSuffix(suffix) {
     if (isSearchingReader) return;
     if (!suffix || suffix.length !== 5) {
-        setStatus("Enter exactly 5 digits");
+        setStatus("Enter exactly 5 digits", false, "cardStatus");
         return;
     }
 
@@ -73,17 +80,16 @@ async function searchByCardcodeSuffix(suffix) {
     isSearchingReader = true;
     const input = document.getElementById("cardcodeSuffix");
     input.disabled = true;
-    setStatus("🔎 Checking your card…", true);
-    document.getElementById("readerResult").style.display = "none";
+    setStatus("Checking your card…", true, "cardStatus");
 
     try {
         const res = await fetch(`/api/readers/search-by-cardcode?cardcode=${encodeURIComponent(fullCardcode)}`);
         const data = await res.json();
 
         if (data.expired) {
-            setStatus("This page is out of date. Reload it and enter the digits again.");
+            setStatus("This page is out of date. Reload it and enter the digits again.", false, "cardStatus");
         } else if (res.status === 429) {
-            setStatus("Too many attempts. Please wait a few minutes.");
+            setStatus("Too many attempts. Please wait a few minutes.", false, "cardStatus");
         } else if (data.ok && data.result) {
             const item = data.result;
             const readerId = item.parentId;
@@ -109,22 +115,19 @@ async function searchByCardcodeSuffix(suffix) {
             }
             document.getElementById("card_barcode").value = String(card);
             document.getElementById("reader_id").value = String(readerId);
-            document.getElementById("readerName").innerText = name + ": " + card;
-            document.getElementById("readerCardcode").innerText = "Cardcode: " + card;
-            document.getElementById("readerResult").style.display = "block";
+            showReader(name, card);
 
-            setStatus("✅ Reader found");
+            setStatus("");
         } else {
-            setStatus("❌ Reader not found. Check the digits on your card.");
-            document.getElementById("readerResult").style.display = "none";
+            setStatus("❌ Reader not found. Check the digits on your card.", false, "cardStatus");
         }
     } catch (error) {
-        setStatus("Search failed: " + (error.message || error));
+        setStatus("Search failed: " + (error.message || error), false, "cardStatus");
         console.error("Search error:", error);
-        document.getElementById("readerResult").style.display = "none";
     } finally {
         isSearchingReader = false;
         input.disabled = false;
+        updateSteps();
     }
 }
 
@@ -135,11 +138,13 @@ function submitAction(action) {
     const cardBarcode = (document.getElementById("card_barcode").value || "").trim();
 
     if (!barcode) {
-        setStatus("Scan the book or type its barcode first");
+        setStatus("Scan the book or type its barcode first", false, "bookStatus");
+        document.getElementById("stepBook").scrollIntoView({ block: "center" });
         return;
     }
     if (action === "issue" && !cardBarcode) {
-        setStatus("Enter the last 5 digits of your card first");
+        setStatus("Enter the last 5 digits of your card first", false, "cardStatus");
+        document.getElementById("cardcodeSuffix").focus();
         return;
     }
 
@@ -152,9 +157,9 @@ function submitAction(action) {
     btnReturn.classList.add("loading");
 
     if (action === "issue") {
-        setStatus("⏳ Issuing the book…", true);
+        setStatus("Issuing the book… this can take up to a minute", true);
     } else {
-        setStatus("⏳ Sending the return request…", true);
+        setStatus("Sending the return request…", true);
     }
 
     document.getElementById("action").value = action;
@@ -168,9 +173,9 @@ document.addEventListener("DOMContentLoaded", () => {
         if (e.target.value.length === 5) {
             searchByCardcodeSuffix(e.target.value);
         } else {
-            document.getElementById("readerResult").style.display = "none";
             document.getElementById("card_barcode").value = "";
             document.getElementById("reader_id").value = "";
+            updateSteps();
         }
     });
     cardcodeInput.addEventListener("keydown", (e) => {
@@ -182,18 +187,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const b = qs("barcode");
     if (b) document.getElementById("barcode").value = b;
+    document.getElementById("barcode").addEventListener("input", updateSteps);
+    // Enter in a field must not submit the form with the default action.
+    document.getElementById("deskForm").addEventListener("submit", (e) => e.preventDefault());
+    // Coming back with the Back button: the buttons would still be disabled.
+    window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
     loadSavedReader();
+    updateSteps();
     if (qs("expired")) setStatus("The page was out of date, so nothing was sent. Please try again.");
 
-    let html5QrcodeScanner = null;
+    let scanner = null;
     let cameraBusy = false;
     const barcodeInput = document.getElementById("barcode");
-    const qrCameraBtn = document.getElementById("qr-camera-btn");
-    const qrReaderDiv = document.getElementById("qr-reader");
-
-    if (typeof Html5Qrcode === "undefined") {
-        setStatus("❌ The QR scanner did not load. Check your internet connection.");
-    }
+    const cameraBtn = document.getElementById("qr-camera-btn");
+    const stopBtn = document.getElementById("qr-stop");
+    const viewer = document.getElementById("qr-reader");
+    const say = (msg) => setStatus(msg, false, "bookStatus");
 
     function extractBarcodeFromUrl(text) {
         try {
@@ -216,109 +225,78 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    const handleCameraClick = async (e) => {
-        if (e) {
-            e.preventDefault();
-            e.stopPropagation();
-        }
+    function showCamera(on) {
+        cameraBtn.hidden = on;
+        viewer.hidden = stopBtn.hidden = !on;
+    }
 
-        if (typeof Html5Qrcode === "undefined") {
-            setStatus("❌ The QR scanner did not load");
-            return;
-        }
-
-        // Check if camera API is available
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-            const isHttps = window.location.protocol === "https:";
-            if (!isLocalhost && !isHttps) {
-                setStatus("❌ The camera works only over HTTPS. Open https://library.coventry.edu.kz/scan");
-            } else {
-                setStatus("❌ This browser cannot use the camera");
-            }
-            return;
-        }
-
-        if (html5QrcodeScanner) {
-            try {
-                await html5QrcodeScanner.stop();
-                await html5QrcodeScanner.clear();
-                html5QrcodeScanner = null;
-                qrReaderDiv.style.display = "none";
-                qrCameraBtn.style.display = "flex";
-                return;
-            } catch (e) {
-                console.error("Error stopping scanner:", e);
-            }
-        }
-
+    async function closeCamera() {
+        const active = scanner;
+        scanner = null;
+        showCamera(false);
+        if (!active) return;
         try {
-            qrCameraBtn.style.display = "none";
-            qrReaderDiv.style.display = "block";
-            qrReaderDiv.classList.add("active");
-            html5QrcodeScanner = new Html5Qrcode("qr-reader");
+            await active.stop();
+            active.clear();
+        } catch (e) {
+            console.warn("Could not stop the camera:", e);
+        }
+    }
 
-            await html5QrcodeScanner.start(
+    function cameraProblem(err) {
+        const text = String((err && (err.name + " " + err.message)) || err);
+        if (/NotAllowed|Permission/i.test(text)) return "Allow camera access in the browser settings, or type the barcode.";
+        if (/NotFound|No camera/i.test(text)) return "No camera found. Type the barcode instead.";
+        if (/NotReadable|TrackStart/i.test(text)) return "The camera is in use by another app. Close it and try again.";
+        return "The camera did not start. Type the barcode instead.";
+    }
+
+    async function openCamera() {
+        if (typeof Html5Qrcode === "undefined") {
+            say("The scanner did not load. Check your connection, or type the barcode.");
+            return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            say(window.isSecureContext
+                ? "This browser cannot use the camera. Type the barcode instead."
+                : "The camera works only at https://library.coventry.edu.kz/scan");
+            return;
+        }
+        say("");
+        showCamera(true);
+        scanner = new Html5Qrcode("qr-reader");
+        try {
+            await scanner.start(
                 { facingMode: "environment" },
-                {
-                    fps: 10,
-                    qrbox: { width: 180, height: 180 }
-                },
+                { fps: 10, qrbox: (w, h) => { const side = Math.floor(Math.min(w, h) * 0.7); return { width: side, height: side }; } },
                 (decodedText) => {
-                    const barcode = extractBarcodeFromUrl(decodedText);
-                    barcodeInput.value = barcode;
-                    html5QrcodeScanner.stop().then(() => {
-                        html5QrcodeScanner.clear();
-                        html5QrcodeScanner = null;
-                        qrReaderDiv.style.display = "none";
-                        qrReaderDiv.classList.remove("active");
-                        qrCameraBtn.style.display = "flex";
-                        setStatus("✅ QR code scanned");
-                    }).catch((e) => {
-                        console.error("Error stopping scanner after success:", e);
-                    });
+                    if (!scanner) return; // the same code is often read several times
+                    barcodeInput.value = extractBarcodeFromUrl(decodedText);
+                    closeCamera();
+                    updateSteps();
+                    say("Book scanned");
+                    document.getElementById("stepDo").scrollIntoView({ block: "center" });
                 },
-                (errorMessage) => {
-                    // Silent error handling
-                }
+                () => {}
             );
         } catch (err) {
-            let errorMsg = "Unknown error";
-            if (err && err.message) {
-                errorMsg = err.message;
-            } else if (err && err.toString) {
-                errorMsg = err.toString();
-            } else if (typeof err === "string") {
-                errorMsg = err;
-            }
-
-            // More specific error messages
-            if (errorMsg.includes("Permission denied") || errorMsg.includes("NotAllowedError")) {
-                errorMsg = "Camera permission denied. Allow it in the browser settings";
-            } else if (errorMsg.includes("NotFoundError") || errorMsg.includes("No camera")) {
-                errorMsg = "No camera found";
-            } else if (errorMsg.includes("NotReadableError") || errorMsg.includes("TrackStartError")) {
-                errorMsg = "The camera is in use by another app";
-            } else if (errorMsg.includes("OverconstrainedError")) {
-                errorMsg = "The camera does not support the required settings";
-            }
-
-            setStatus("❌ Camera error: " + errorMsg);
-            qrReaderDiv.style.display = "none";
-            qrReaderDiv.classList.remove("active");
-            qrCameraBtn.style.display = "flex";
-            html5QrcodeScanner = null;
+            console.warn("Camera error:", err);
+            scanner = null;
+            showCamera(false);
+            say(cameraProblem(err));
         }
-    };
+    }
 
-    // A tap also fires "click"; handling touchstart/touchend too opened the camera twice.
-    qrCameraBtn.addEventListener("click", async (e) => {
+    // Ignore taps while the camera is still starting or stopping.
+    const once = (action) => async () => {
         if (cameraBusy) return;
         cameraBusy = true;
         try {
-            await handleCameraClick(e);
+            await action();
         } finally {
             cameraBusy = false;
         }
-    });
+    };
+    cameraBtn.addEventListener("click", once(openCamera));
+    stopBtn.addEventListener("click", once(closeCamera));
 });

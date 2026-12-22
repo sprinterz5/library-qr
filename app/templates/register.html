@@ -6,6 +6,7 @@
 {{ super() }}
 <meta name="robots" content="noindex" />
 <link rel="stylesheet" href="/static/css/main.css?v={{ asset_version }}">
+<link rel="stylesheet" href="/static/css/mobile-nav.css?v={{ asset_version }}">
 {% endblock %}
 
 {% block content %}
@@ -64,4 +65,5 @@
         {% endif %}
     </div>
 </main>
+{% with here="events" %}{% include "_mobile_nav.html" %}{% endwith %}
 {% endblock %}

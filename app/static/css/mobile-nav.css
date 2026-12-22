@@ -1,0 +1,38 @@
+/* Bottom menu on phones, shared by the public pages and the scanner. */
+.mnav, .mnav-sheet, .mnav-backdrop { display: none; }
+
+@media (max-width: 768px) {
+    :root { --mnav-height: calc(60px + env(safe-area-inset-bottom, 0px)); }
+    body { padding-bottom: var(--mnav-height); }
+    .header-nav { display: none; }
+
+    .mnav {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 9000;
+        display: grid; grid-template-columns: repeat(5, 1fr);
+        height: var(--mnav-height); padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #fff; border-top: 1px solid #e2e8f0;
+    }
+    .mnav a, .mnav button {
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+        width: auto; padding: 0; border: 0; border-radius: 0; background: none; cursor: pointer;
+        font: 500 12px/1.2 'Inter', system-ui, sans-serif; color: #64748b; text-decoration: none;
+    }
+    .mnav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .mnav .active, .mnav [aria-expanded="true"] { color: #0055B7; font-weight: 700; }
+    .mnav a:focus-visible, .mnav button:focus-visible, .mnav-sheet a:focus-visible { outline: 2px solid #0055B7; outline-offset: -3px; }
+
+    .mnav-backdrop:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, .4); }
+    .mnav-sheet:not([hidden]) {
+        display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 10000;
+        padding: 10px 8px calc(12px + env(safe-area-inset-bottom, 0px));
+        background: #fff; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, .15);
+    }
+    .mnav-sheet a { display: block; padding: 14px 16px; border-radius: 10px; font: 500 16px/1.3 'Inter', system-ui, sans-serif; color: #1e293b; text-decoration: none; }
+    .mnav-sheet a:active { background: #eff6ff; }
+
+    /* The chat button and window sit above the menu. */
+    .chat-fab { bottom: calc(var(--mnav-height) + 12px); right: 16px; height: 46px; padding: 0 16px; font-size: 14px; }
+    .chat-fab.open { width: 46px; }
+    .chat-greeting-bubble { bottom: calc(var(--mnav-height) + 70px); }
+    .chat-window { bottom: calc(var(--mnav-height) + 68px); max-height: calc(100dvh - var(--mnav-height) - 84px); }
+}

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}{{ title }} | Coventry Library{% endblock %}
+
+{% block head %}
+{{ super() }}
+<link rel="stylesheet" href="/static/css/scan.css?v={{ asset_version }}">
+<link rel="stylesheet" href="/static/css/mobile-nav.css?v={{ asset_version }}">
+{% endblock %}
+
+{% block content %}
+<div class="header">
+    <div class="header-inner">
+        <a href="/"><img src="/img/logo.png" alt="Library home page" class="header-logo" /></a>
+        <div class="header-title">Borrow or return a book</div>
+    </div>
+</div>
+<div class="wrap">
+    <div class="card outcome{% if not ok %} failed{% endif %}">
+        <div class="outcome-icon" aria-hidden="true">{{ "✓" if ok else "!" }}</div>
+        <h2>{{ title }}</h2>
+        <p>{{ message }}</p>
+        <a href="/scan">{{ "Scan another book" if ok else "Back to the scanner" }}</a>
+    </div>
+</div>
+{% with here="scan" %}{% include "_mobile_nav.html" %}{% endwith %}
+{% endblock %}

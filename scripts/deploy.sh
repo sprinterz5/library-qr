@@ -7,6 +7,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Ask for the password before pulling: templates go live the moment they are pulled,
+# so a prompt left waiting after the pull would break the running site.
+sudo -v
+
 before=$(git rev-parse HEAD)
 git pull --ff-only
 changed=$(git diff --name-only "$before" HEAD)

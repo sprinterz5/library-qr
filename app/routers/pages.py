@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
+from app.core.opening_hours import opening_status
 from app.core.templates import templates
 
 from app.core.database import db
@@ -35,6 +36,7 @@ def library_home(request: Request):
         """).fetchall()
 
     return templates.TemplateResponse(request, "home.html", {
+        "opening": opening_status(),
         "events": upcoming_events,
         "upcoming_events": upcoming_events,
         "vip_guests": vip_guests,
