@@ -80,7 +80,11 @@ async function searchByCardcodeSuffix(suffix) {
         const res = await fetch(`/api/readers/search-by-cardcode?cardcode=${encodeURIComponent(fullCardcode)}`);
         const data = await res.json();
 
-        if (data.ok && data.result) {
+        if (data.expired) {
+            setStatus("Страница устарела. Обновите её и введите код ещё раз.");
+        } else if (res.status === 429) {
+            setStatus("Слишком много запросов. Подождите несколько минут.");
+        } else if (data.ok && data.result) {
             const item = data.result;
             const readerId = item.parentId;
             const fm = (item.fieldModels || []);
@@ -179,8 +183,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const b = qs("barcode");
     if (b) document.getElementById("barcode").value = b;
     loadSavedReader();
+    if (qs("expired")) setStatus("Страница устарела, операция не выполнена. Повторите её.");
 
     let html5QrcodeScanner = null;
+    let cameraBusy = false;
     const barcodeInput = document.getElementById("barcode");
     const qrCameraBtn = document.getElementById("qr-camera-btn");
     const qrReaderDiv = document.getElementById("qr-reader");
@@ -305,14 +311,14 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     };
 
-    // Support both click and touch events for mobile
-    qrCameraBtn.addEventListener("click", (e) => handleCameraClick(e));
-    qrCameraBtn.addEventListener("touchstart", (e) => {
-        e.preventDefault();
-        handleCameraClick(e);
-    }, { passive: false });
-    qrCameraBtn.addEventListener("touchend", (e) => {
-        e.preventDefault();
-        handleCameraClick(e);
-    }, { passive: false });
+    // A tap also fires "click"; handling touchstart/touchend too opened the camera twice.
+    qrCameraBtn.addEventListener("click", async (e) => {
+        if (cameraBusy) return;
+        cameraBusy = true;
+        try {
+            await handleCameraClick(e);
+        } finally {
+            cameraBusy = false;
+        }
+    });
 });

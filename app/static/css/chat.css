@@ -294,6 +294,7 @@
 }
 .chat-input {
     flex: 1;
+    min-width: 0; /* let it shrink on phones instead of pushing Send off-screen */
     border: 1.5px solid #d1d5db;
     border-radius: 12px;
     padding: 10px 14px;
@@ -310,6 +311,7 @@
     color: #9ca3af;
 }
 .chat-send {
+    flex-shrink: 0;
     width: 42px;
     height: 42px;
     border-radius: 12px;

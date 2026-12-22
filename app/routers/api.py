@@ -4,9 +4,28 @@ from app.core.database import db
 from app.core.config import MAX_DAYS
 from app.core.utils import notify_activity, logger
 from app.core.rpa import rpa
+from app.core.admin_auth import client_ip
 import datetime
+import time
+from html import escape
 
 router = APIRouter()
+
+# Card numbers differ only in the last 5 digits, so cap lookups per address.
+# A desk serving a queue stays well below this.
+_LOOKUP_LIMIT = 60
+_LOOKUP_WINDOW = 600
+_lookups: dict[str, list[float]] = {}
+
+
+def _lookup_allowed(ip: str) -> bool:
+    now = time.time()
+    recent = [t for t in _lookups.get(ip, []) if now - t < _LOOKUP_WINDOW]
+    allowed = len(recent) < _LOOKUP_LIMIT
+    if allowed:
+        recent.append(now)
+    _lookups[ip] = recent
+    return allowed
 
 @router.get("/rpa/health")
 async def rpa_health():
@@ -99,14 +118,17 @@ async def submit(
     if loan_days_int < 1:
         loan_days_int = 1
 
+    if action not in ("issue", "return") or not barcode:
+        return HTMLResponse("<h3>⚠️ Unknown action or empty barcode</h3><p><a href='/scan'>Back</a></p>", status_code=400)
+
     if action == "return":
-        rid = int(reader_id) if reader_id else None
+        rid = int(reader_id) if reader_id.isascii() and reader_id.isdigit() else None
         now = datetime.datetime.utcnow().isoformat()
 
         with db() as c:
             c.execute(
                 "INSERT INTO return_requests(barcode, reader_id, card_barcode, status, created_at, created_ip, created_ua) VALUES(?,?,?,?,?,?,?)",
-                (barcode, rid, card_barcode if card_barcode else None, "PENDING", now, request.client.host if request.client else None, request.headers.get("user-agent", "")),
+                (barcode, rid, card_barcode if card_barcode else None, "PENDING", now, client_ip(request), request.headers.get("user-agent", "")),
             )
 
         return HTMLResponse("""
@@ -161,7 +183,7 @@ async def submit(
                     card_barcode,
                     loan_days_int,
                     now,
-                    request.client.host if request.client else None,
+                    client_ip(request),
                     request.headers.get("user-agent", "")
                 )
             )
@@ -176,7 +198,7 @@ async def submit(
               <div style="background:#0f1623;border:1px solid #1f2b40;border-radius:18px;padding:18px;text-align:center;">
                 <h2 style="margin:0 0 8px;font-size:20px;">✅ ISSUED</h2>
                 <p style="margin:0 0 12px;font-size:14px;color:#9fb0c5;">
-                  {r_issue_result.get('message') or 'Book issued successfully'}
+                  {escape(str(r_issue_result.get('message') or 'Book issued successfully'))}
                 </p>
                 <button onclick="window.location.href='/scan'"
                         style="margin-top:8px;padding:12px 18px;border-radius:999px;border:none;background:#1d4ed8;color:#fff;font-size:15px;font-weight:500;width:100%;max-width:260px;cursor:pointer;">
@@ -199,7 +221,7 @@ async def submit(
               <div style="background:#241216;border:1px solid #4b1f25;border-radius:18px;padding:18px;text-align:center;">
                 <h2 style="margin:0 0 8px;font-size:20px;">❌ ISSUE FAILED</h2>
                 <p style="margin:0 0 12px;font-size:14px;color:#fca5a5;">
-                  {r_issue_result.get('message') or 'Issue failed'}
+                  {escape(str(r_issue_result.get('message') or 'Issue failed'))}
                 </p>
                 <button onclick="window.location.href='/scan'"
                         style="margin-top:8px;padding:12px 18px;border-radius:999px;border:none;background:#1d4ed8;color:#fff;font-size:15px;font-weight:500;width:100%;max-width:260px;cursor:pointer;">
@@ -241,7 +263,9 @@ async def api_readers_search(q: str = Query(..., min_length=2)):
         return {"http": {"status_code": 500}, "elibra": [], "error": result.get("error", "Search failed")}
 
 @router.get("/api/readers/search-by-cardcode")
-async def api_readers_search_by_cardcode(cardcode: str = Query(..., min_length=5, max_length=13)):
+async def api_readers_search_by_cardcode(request: Request, cardcode: str = Query(..., min_length=5, max_length=13)):
+    if not _lookup_allowed(client_ip(request)):
+        return JSONResponse({"ok": False, "error": "Too many lookups, try again in a few minutes"}, status_code=429)
     result = await rpa.search_readers(cardcode, n=10)
     if result.get("ok"):
         results = result.get("results", [])
@@ -249,7 +273,9 @@ async def api_readers_search_by_cardcode(cardcode: str = Query(..., min_length=5
             fm = item.get("fieldModels", [])
             card = next((f.get("value") for f in fm if f.get("code") == "LIBRARY_CARD_BARCODE"), None)
             if card == cardcode:
-                return {"ok": True, "result": item}
+                # Only what the scan page shows: no email or other profile fields.
+                shown = [f for f in fm if f.get("code") in ("FIRST_NAME", "LAST_NAME", "LIBRARY_CARD_BARCODE")]
+                return {"ok": True, "result": {"parentId": item.get("parentId"), "fieldModels": shown}}
         return {"ok": False, "error": "Reader not found with this cardcode"}
     else:
         return {"ok": False, "error": result.get("error", "Search failed")}

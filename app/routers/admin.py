@@ -65,37 +65,39 @@ def admin_returns(request: Request):
 
 @router.post("/admin/returns/{req_id}/{action}")
 async def admin_returns_action(req_id: int, action: str):
-    
-    action = action.upper()
-    if action not in ("APPROVE", "REJECT"):
+    """approve: return the book in eLibra, and close the request only if that worked.
+    approve-manual: close it without eLibra (the librarian already returned it there).
+    reject: close it without returning anything."""
+    action = action.lower()
+    if action not in ("approve", "approve-manual", "reject"):
         return JSONResponse({"ok": False, "error": "Invalid action"}, status_code=400)
-    
-    # Get request details first
+
     with db() as c:
         req = c.execute("SELECT * FROM return_requests WHERE id=?", (req_id,)).fetchone()
-    
+
     if not req:
         return JSONResponse({"ok": False, "error": "Request not found"}, status_code=404)
-        
-    now = datetime.datetime.utcnow().isoformat()
-    status = "APPROVED" if action == "APPROVE" else "REJECTED"
-    rpa_message = None
-    
-    # If approving, try to process return via RPA
-    if status == "APPROVED":
-        barcode = req["barcode"]
-        rpa_result = await rpa.return_item(barcode)
+    if req["status"] != "PENDING":
+        return JSONResponse({"ok": False, "error": f"Already {req['status'].lower()}"}, status_code=409)
+
+    if action == "approve":
+        rpa_result = await rpa.return_item(req["barcode"])
         if not rpa_result.get("ok"):
-            # If RPA fails, we might still want to approve it manually or reject it?
-            # For now, let's just log it and include in response, but still mark as approved
-            # OR we could fail the approval? User choice. 
-            # Given the user wants it to "do something on rpa side", better to proceed but warn if fail.
-            rpa_message = rpa_result.get("message")
-    
+            # The book is still on the reader's account: keep the request in the list.
+            return JSONResponse(
+                {"ok": False, "elibra_failed": True, "error": rpa_result.get("message") or "eLibra did not confirm the return"},
+                status_code=502,
+            )
+
+    status = "REJECTED" if action == "reject" else "APPROVED"
+    approved_by = "admin (manual)" if action == "approve-manual" else "admin"
+    now = datetime.datetime.utcnow().isoformat()
     with db() as c:
-        c.execute("UPDATE return_requests SET status=?, approved_at=?, approved_by='admin' WHERE id=?", (status, now, req_id))
-        
-    return JSONResponse({"ok": True, "status": status, "rpa_message": rpa_message})
+        c.execute(
+            "UPDATE return_requests SET status=?, approved_at=?, approved_by=? WHERE id=? AND status='PENDING'",
+            (status, now, approved_by, req_id),
+        )
+    return JSONResponse({"ok": True, "status": status})
 
 @router.get("/admin/search", response_class=HTMLResponse)
 def admin_search(request: Request):

@@ -9,58 +9,94 @@ redirect to the same page without the PIN in the address bar.
 import hashlib
 import hmac
 import os
+import secrets
 import time
+from pathlib import Path
 from urllib.parse import urlencode
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from app.core.config import ADMIN_PIN
+from app.core.config import ADMIN_PIN, DB_PATH
 
 COOKIE = "admin_session"
 MAX_AGE = 30 * 24 * 3600
 
-# Changing ADMIN_PIN (or setting ADMIN_SESSION_SECRET) logs every admin out.
-_SECRET = (os.getenv("ADMIN_SESSION_SECRET") or f"elibra-admin:{ADMIN_PIN}").encode()
+SCAN_COOKIE = "scan_session"
+SCAN_MAX_AGE = 12 * 3600
 
-# Paths only the librarian may use. /api/readers/search-by-cardcode stays
-# public: the scan page needs it and it only answers an exact card number.
+
+def _load_secret() -> str:
+    """Random signing key, kept next to the database so restarts don't log anyone out."""
+    path = Path(DB_PATH).parent / ".session_secret"
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        secret = path.read_text().strip()
+        if not secret:
+            raise RuntimeError(f"{path} is empty: delete it and restart")
+        return secret
+    secret = secrets.token_hex(32)
+    with os.fdopen(fd, "w") as f:
+        f.write(secret)
+    return secret
+
+
+# Never derived from the PIN alone: whoever knows or guesses a short PIN could
+# forge cookies offline. Changing ADMIN_PIN still logs every admin out.
+_SECRET = f"{os.getenv('ADMIN_SESSION_SECRET') or _load_secret()}:{ADMIN_PIN}".encode()
+
+# Paths only the librarian may use.
 _PROTECTED_PREFIXES = ("/admin", "/rpa/", "/diag/")
 _PROTECTED_EXACT = ("/api/readers/search",)
 _OPEN = ("/admin/login", "/admin/logout")
+
+# Used by the scan page. They need the cookie that /scan sets, so whoever can't
+# open /scan (nginx limits it to the campus network) can't call these directly.
+_SCAN_ONLY = ("/submit", "/api/readers/search-by-cardcode")
 
 _FAIL_LIMIT = 10
 _FAIL_WINDOW = 15 * 60
 _failures: dict[str, list[float]] = {}
 
 
-def _sign(expires: int) -> str:
-    sig = hmac.new(_SECRET, str(expires).encode(), hashlib.sha256).hexdigest()
+def _sign(purpose: str, expires: int) -> str:
+    sig = hmac.new(_SECRET, f"{purpose}:{expires}".encode(), hashlib.sha256).hexdigest()
     return f"{expires}.{sig}"
 
 
-def is_admin(request: Request) -> bool:
-    token = request.cookies.get(COOKIE, "")
-    expires, _, sig = token.partition(".")
-    if not expires.isdigit() or int(expires) < time.time():
+def _valid(request: Request, cookie: str) -> bool:
+    token = request.cookies.get(cookie, "")
+    expires, _, _sig = token.partition(".")
+    if not (expires.isascii() and expires.isdigit()) or int(expires) < time.time():
         return False
-    return hmac.compare_digest(token, _sign(int(expires)))
+    return hmac.compare_digest(token.encode(), _sign(cookie, int(expires)).encode())
+
+
+def is_admin(request: Request) -> bool:
+    return _valid(request, COOKIE)
 
 
 def pin_ok(pin: str) -> bool:
-    return bool(pin) and hmac.compare_digest(pin, ADMIN_PIN)
+    return bool(pin) and hmac.compare_digest(pin.encode(), ADMIN_PIN.encode())
 
 
-def set_session(response, request: Request) -> None:
+def _set_cookie(response, request: Request, name: str, max_age: int) -> None:
     secure = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
-    response.set_cookie(COOKIE, _sign(int(time.time()) + MAX_AGE), max_age=MAX_AGE,
+    response.set_cookie(name, _sign(name, int(time.time()) + max_age), max_age=max_age,
                         httponly=True, samesite="lax", secure=secure, path="/")
 
 
+def set_session(response, request: Request) -> None:
+    _set_cookie(response, request, COOKIE, MAX_AGE)
+
+
+def set_scan_session(response, request: Request) -> None:
+    _set_cookie(response, request, SCAN_COOKIE, SCAN_MAX_AGE)
+
+
 def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    # nginx overwrites X-Real-IP; X-Forwarded-For starts with whatever the client sent.
     return request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
 
 
@@ -83,6 +119,10 @@ def _protected(path: str) -> bool:
 
 async def admin_guard(request: Request, call_next):
     path = request.url.path
+    if path in _SCAN_ONLY and not (_valid(request, SCAN_COOKIE) or is_admin(request)):
+        if path == "/submit":
+            return RedirectResponse("/scan?expired=1", status_code=303)
+        return JSONResponse({"ok": False, "error": "Open the scan page first", "expired": True}, status_code=403)
     if not _protected(path):
         return await call_next(request)
 

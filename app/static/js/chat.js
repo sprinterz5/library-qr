@@ -67,9 +67,7 @@
                 </div>
             </div>
             <div class="chat-messages" id="chatMessages" aria-live="polite" aria-relevant="additions">
-                <div class="chat-msg bot">
-                    👋 Hi! I'm the AI Librarian. I can help you find books, explain borrowing rules, answer referencing questions, and more!
-                </div>
+                <div class="chat-msg bot">👋 Hi! I'm the AI Librarian. I can help you find books, explain borrowing rules, answer referencing questions, and more!</div>
                 <div class="chat-suggestions" id="chatSuggestions">
                     ${suggestions.map(s => `<button class="chat-chip" data-query="${s.query}">${s.label}</button>`).join('')}
                 </div>

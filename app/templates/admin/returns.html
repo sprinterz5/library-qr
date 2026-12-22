@@ -77,8 +77,15 @@
                     const data = await response.json();
 
                     if (response.ok) {
-                        if (data.rpa_message) {
-                            alert("⚠️ Warning from RPA: " + data.rpa_message);
+                        window.location.reload();
+                    } else if (data.elibra_failed) {
+                        const manual = confirm(
+                            "The book was NOT returned in eLibra:\n" + data.error +
+                            "\n\nThe request stays in the list. If you have already returned this book in eLibra yourself, press OK to close the request."
+                        );
+                        if (manual) {
+                            const res = await fetch(actionUrl.replace(/approve$/, "approve-manual"), { method: 'POST' });
+                            if (!res.ok) alert("❌ Could not close the request.");
                         }
                         window.location.reload();
                     } else {
