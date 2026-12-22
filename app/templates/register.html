@@ -24,7 +24,7 @@
         <p class="events-eyebrow">{{ "Book Club" if event.type == "BOOK_CLUB" else (event.type|capitalize) }}</p>
         <h1>{{ event.title }}</h1>
         <div class="register-meta">
-            <span>🗓️ {{ event.date_display or (event.event_date or "Date to be announced")|replace("T", " ") }}</span>
+            <span>🗓️ {{ event_when(event) }}</span>
             {% if event.location %}<span>📍 {{ event.location }}</span>{% endif %}
         </div>
         {% if event.description %}<p class="register-desc">{{ event.description }}</p>{% endif %}

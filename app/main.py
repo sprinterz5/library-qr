@@ -42,12 +42,18 @@ async def _heartbeat_loop() -> None:
         await asyncio.sleep(HEARTBEAT_SECONDS)
 
 from app.core.templates import templates
-from app.core.utils_events import get_event_registration_link
+from app.core.utils_events import days_since, event_when, get_event_registration_link, is_month_only, local_time
 
 app = FastAPI(title="Coventry Library — Issue/Return (Local Pilot)")
 
 # Register global template helpers
 templates.env.globals["get_event_registration_link"] = get_event_registration_link
+templates.env.globals["event_when"] = event_when
+templates.env.globals["is_month_only"] = is_month_only
+templates.env.globals["days_since"] = days_since
+templates.env.globals["current_year"] = lambda: time.localtime().tm_year
+templates.env.filters["local_time"] = local_time
+templates.env.filters["days_waiting"] = days_since
 # Cache-busting for /static CSS and JS: changes on every restart, i.e. every deploy.
 templates.env.globals["asset_version"] = str(int(time.time()))
 

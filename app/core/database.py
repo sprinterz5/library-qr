@@ -7,6 +7,14 @@ def db():
     conn.row_factory = sqlite3.Row
     return conn
 
+def save_reader_name(card: str, name: str) -> None:
+    with db() as c:
+        c.execute(
+            "INSERT INTO reader_names (card_barcode, name, updated_at) VALUES (?, ?, datetime('now')) "
+            "ON CONFLICT(card_barcode) DO UPDATE SET name=excluded.name, updated_at=excluded.updated_at",
+            (card, name),
+        )
+
 def init_db():
     with db() as c:
         c.execute("""
@@ -74,6 +82,15 @@ def init_db():
             c.execute("ALTER TABLE events ADD COLUMN registration_link TEXT")
         except sqlite3.OperationalError:
             pass
+
+        # Names by card number, so the returns list can say who is returning.
+        c.execute("""
+        CREATE TABLE IF NOT EXISTS reader_names (
+            card_barcode TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """)
 
         c.execute("""
         CREATE TABLE IF NOT EXISTS vip_guests (

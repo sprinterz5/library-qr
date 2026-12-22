@@ -176,6 +176,12 @@
     .month-section h3 { font-size: 20px; color: var(--text-dark); margin-bottom: 16px; }
     .month-empty { color: var(--text-muted); font-size: 14px; }
     .events-archive { margin-top: 48px; padding-top: 40px; border-top: 4px solid var(--primary); }
+    .events-archive-list > summary { cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 8px 0 16px; list-style: none; }
+    .events-archive-list > summary::-webkit-details-marker { display: none; }
+    .events-archive-list > summary h2 { font-size: 28px; color: var(--text-dark); }
+    .events-archive-list > summary span { background: #eff6ff; color: var(--primary-dark); border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 700; }
+    .events-archive-list > summary::after { content: "Show"; margin-left: auto; color: var(--primary); font-weight: 600; font-size: 14px; }
+    .events-archive-list[open] > summary::after { content: "Hide"; }
     .month-section-past .event-card { opacity: .78; background: #f8fafc; }
 
     @media (max-width: 700px) {

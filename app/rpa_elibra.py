@@ -261,8 +261,8 @@ class ElibraRPA:
                 logger.warning("Could not find 'Search user' input, session may have expired")
 
         raise RuntimeError(
-            "Не удалось открыть рабочее место выдачи в eLibra. "
-            "Проверь логин/пароль или попробуй /rpa/manual-login."
+            "Could not open the eLibra issuance page. "
+            "Check the login and password, or try /rpa/manual-login."
         )
     
     async def health(self) -> Dict[str, Any]:
@@ -395,8 +395,8 @@ class ElibraRPA:
             logger.error(f"No option matched query '{normalized_query}' after polling")
             return {
                 "ok": False,
-                "message": "Не удалось найти читателя по введенному коду/имени. "
-                           "Убедись, что такой читатель существует, или попробуй еще раз."
+                "message": "Reader not found in eLibra. "
+                           "Check the card number and try again."
             }
 
         # Click the matched option
@@ -428,7 +428,7 @@ class ElibraRPA:
                 logger.debug("Clicked option via JS")
             except Exception as e:
                 logger.error(f"All click methods failed: {e}")
-                return {"ok": False, "message": "Не удалось кликнуть на читателя в списке."}
+                return {"ok": False, "message": "Could not select the reader in the eLibra list."}
 
         # Wait for reader card to appear (event-driven — resolves instantly when card shows)
         try:
@@ -445,7 +445,7 @@ class ElibraRPA:
             return {"ok": True}
         else:
             logger.error("Reader not selected after click")
-            return {"ok": False, "message": "Читатель не был выбран после клика."}
+            return {"ok": False, "message": "eLibra did not select the reader."}
 
     async def _verify_reader_selected(self) -> bool:
         """
@@ -843,7 +843,7 @@ class ElibraRPA:
                                 self.page.remove_listener("response", handle_return_response)
                                 return {
                                     "ok": False,
-                                    "message": "Книга выдана другому читателю. Возврат отклонен.",
+                                    "message": "This book is issued to another reader. Return refused.",
                                     "barcode": barcode, "security_warning": True
                                 }
                     except:

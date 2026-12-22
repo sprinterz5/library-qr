@@ -463,3 +463,13 @@ details.regs > summary { cursor: pointer; font-size: 13px; font-weight: 600; col
     .adm-side a { flex: 1 1 45%; }
     .card { padding: 12px; }
 }
+
+/* ---------- Editing events, returns list ---------- */
+.edit-event .admin-form { margin-top: 12px; }
+details.past-events { margin-top: 20px; }
+details.past-events > summary { cursor: pointer; padding: 10px 2px; font-weight: 700; color: var(--text-muted); }
+details.past-events .count { font-weight: 500; opacity: 0.7; }
+.event-item.just-saved { box-shadow: 0 0 0 2px var(--success); }
+.returns-note { font-size: 14px; color: #92400e; background: #fffbeb; border-color: #fde68a; }
+.link-btn { border: 0; background: none; padding: 0 0 0 6px; font: inherit; font-size: 13px; font-weight: 600; color: var(--primary); cursor: pointer; }
+.link-btn:disabled { color: var(--text-muted); cursor: default; }

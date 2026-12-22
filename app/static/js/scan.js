@@ -51,12 +51,12 @@ function clearReader() {
     document.getElementById("card_barcode").value = "";
     document.getElementById("cardcodeSuffix").value = "";
     document.getElementById("readerResult").style.display = "none";
-    setStatus("Reader cleared. Введите последние 5 цифр cardcode.");
+    setStatus("Reader cleared. Enter the last 5 digits of your card.");
 }
 
 function clearBarcode() {
     document.getElementById("barcode").value = "";
-    setStatus("Barcode очищен");
+    setStatus("Barcode cleared");
 }
 
 let isSearchingReader = false;
@@ -65,7 +65,7 @@ let isSubmitting = false;
 async function searchByCardcodeSuffix(suffix) {
     if (isSearchingReader) return;
     if (!suffix || suffix.length !== 5) {
-        setStatus("Введите ровно 5 цифр");
+        setStatus("Enter exactly 5 digits");
         return;
     }
 
@@ -73,7 +73,7 @@ async function searchByCardcodeSuffix(suffix) {
     isSearchingReader = true;
     const input = document.getElementById("cardcodeSuffix");
     input.disabled = true;
-    setStatus("🔎 Проверяю cardcode…", true);
+    setStatus("🔎 Checking your card…", true);
     document.getElementById("readerResult").style.display = "none";
 
     try {
@@ -81,9 +81,9 @@ async function searchByCardcodeSuffix(suffix) {
         const data = await res.json();
 
         if (data.expired) {
-            setStatus("Страница устарела. Обновите её и введите код ещё раз.");
+            setStatus("This page is out of date. Reload it and enter the digits again.");
         } else if (res.status === 429) {
-            setStatus("Слишком много запросов. Подождите несколько минут.");
+            setStatus("Too many attempts. Please wait a few minutes.");
         } else if (data.ok && data.result) {
             const item = data.result;
             const readerId = item.parentId;
@@ -113,13 +113,13 @@ async function searchByCardcodeSuffix(suffix) {
             document.getElementById("readerCardcode").innerText = "Cardcode: " + card;
             document.getElementById("readerResult").style.display = "block";
 
-            setStatus("✅ Читатель найден");
+            setStatus("✅ Reader found");
         } else {
-            setStatus("❌ Читатель не найден. Проверьте cardcode.");
+            setStatus("❌ Reader not found. Check the digits on your card.");
             document.getElementById("readerResult").style.display = "none";
         }
     } catch (error) {
-        setStatus("Ошибка при поиске: " + (error.message || error));
+        setStatus("Search failed: " + (error.message || error));
         console.error("Search error:", error);
         document.getElementById("readerResult").style.display = "none";
     } finally {
@@ -135,11 +135,11 @@ function submitAction(action) {
     const cardBarcode = (document.getElementById("card_barcode").value || "").trim();
 
     if (!barcode) {
-        setStatus("Нужен barcode книги");
+        setStatus("Scan the book or type its barcode first");
         return;
     }
     if (action === "issue" && !cardBarcode) {
-        setStatus("Для Issue нужно выбрать читателя (card barcode). Нажми 'Найти'.");
+        setStatus("Enter the last 5 digits of your card first");
         return;
     }
 
@@ -152,9 +152,9 @@ function submitAction(action) {
     btnReturn.classList.add("loading");
 
     if (action === "issue") {
-        setStatus("⏳ Оформляем выдачу...", true);
+        setStatus("⏳ Issuing the book…", true);
     } else {
-        setStatus("⏳ Отправляем заявку на возврат...", true);
+        setStatus("⏳ Sending the return request…", true);
     }
 
     document.getElementById("action").value = action;
@@ -183,7 +183,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const b = qs("barcode");
     if (b) document.getElementById("barcode").value = b;
     loadSavedReader();
-    if (qs("expired")) setStatus("Страница устарела, операция не выполнена. Повторите её.");
+    if (qs("expired")) setStatus("The page was out of date, so nothing was sent. Please try again.");
 
     let html5QrcodeScanner = null;
     let cameraBusy = false;
@@ -192,7 +192,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const qrReaderDiv = document.getElementById("qr-reader");
 
     if (typeof Html5Qrcode === "undefined") {
-        setStatus("❌ Библиотека QR-сканера не загружена. Проверьте интернет-соединение.");
+        setStatus("❌ The QR scanner did not load. Check your internet connection.");
     }
 
     function extractBarcodeFromUrl(text) {
@@ -223,7 +223,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         if (typeof Html5Qrcode === "undefined") {
-            setStatus("❌ Библиотека QR-сканера не загружена");
+            setStatus("❌ The QR scanner did not load");
             return;
         }
 
@@ -232,9 +232,9 @@ document.addEventListener("DOMContentLoaded", () => {
             const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
             const isHttps = window.location.protocol === "https:";
             if (!isLocalhost && !isHttps) {
-                setStatus("❌ Для доступа к камере нужен HTTPS или localhost. Открой через http://localhost:8000/scan");
+                setStatus("❌ The camera works only over HTTPS. Open https://library.coventry.edu.kz/scan");
             } else {
-                setStatus("❌ Ваш браузер не поддерживает доступ к камере");
+                setStatus("❌ This browser cannot use the camera");
             }
             return;
         }
@@ -273,7 +273,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         qrReaderDiv.style.display = "none";
                         qrReaderDiv.classList.remove("active");
                         qrCameraBtn.style.display = "flex";
-                        setStatus("✅ QR-код отсканирован");
+                        setStatus("✅ QR code scanned");
                     }).catch((e) => {
                         console.error("Error stopping scanner after success:", e);
                     });
@@ -283,7 +283,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
             );
         } catch (err) {
-            let errorMsg = "Неизвестная ошибка";
+            let errorMsg = "Unknown error";
             if (err && err.message) {
                 errorMsg = err.message;
             } else if (err && err.toString) {
@@ -294,16 +294,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
             // More specific error messages
             if (errorMsg.includes("Permission denied") || errorMsg.includes("NotAllowedError")) {
-                errorMsg = "Разрешение на камеру отклонено. Разрешите доступ в настройках браузера";
+                errorMsg = "Camera permission denied. Allow it in the browser settings";
             } else if (errorMsg.includes("NotFoundError") || errorMsg.includes("No camera")) {
-                errorMsg = "Камера не найдена";
+                errorMsg = "No camera found";
             } else if (errorMsg.includes("NotReadableError") || errorMsg.includes("TrackStartError")) {
-                errorMsg = "Камера занята другим приложением";
+                errorMsg = "The camera is in use by another app";
             } else if (errorMsg.includes("OverconstrainedError")) {
-                errorMsg = "Камера не поддерживает требуемые параметры";
+                errorMsg = "The camera does not support the required settings";
             }
 
-            setStatus("❌ Ошибка доступа к камере: " + errorMsg);
+            setStatus("❌ Camera error: " + errorMsg);
             qrReaderDiv.style.display = "none";
             qrReaderDiv.classList.remove("active");
             qrCameraBtn.style.display = "flex";

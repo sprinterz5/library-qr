@@ -2,7 +2,8 @@ from fastapi import APIRouter, Request, Form, File, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from urllib.parse import urlencode
 from app.core.templates import templates
-from app.core.database import db
+from app.core.database import db, save_reader_name
+from app.routers.api import reader_name
 from app.core.admin_auth import COOKIE, client_ip, is_admin, pin_ok, record_failure, set_session, too_many_failures
 from app.core.rpa import rpa
 import csv
@@ -59,9 +60,28 @@ def _safe_next(target: str) -> str:
 def admin_returns(request: Request):
 
     with db() as c:
-        rows = c.execute("SELECT * FROM return_requests WHERE status='PENDING' ORDER BY id DESC").fetchall()
+        rows = c.execute("""
+            SELECT r.*, n.name AS reader_name FROM return_requests r
+            LEFT JOIN reader_names n ON n.card_barcode = r.card_barcode
+            WHERE r.status='PENDING' ORDER BY r.id DESC
+        """).fetchall()
     
     return templates.TemplateResponse(request, "admin/returns.html", {"rows": rows})
+
+@router.get("/admin/readers/{card}/name")
+async def admin_reader_name(card: str):
+    """Look the reader up in eLibra once; after that the name comes from the database."""
+    result = await rpa.search_readers(card, n=10)
+    if not result.get("ok"):
+        return JSONResponse({"ok": False, "error": "eLibra is not responding"}, status_code=502)
+    for item in result.get("results", []):
+        fields = {f.get("code"): f.get("value") for f in item.get("fieldModels", [])}
+        if fields.get("LIBRARY_CARD_BARCODE") == card:
+            name = reader_name(item)
+            if name:
+                save_reader_name(card, name)
+                return {"ok": True, "name": name}
+    return JSONResponse({"ok": False, "error": "Not found in eLibra"}, status_code=404)
 
 @router.post("/admin/returns/{req_id}/{action}")
 async def admin_returns_action(req_id: int, action: str):
@@ -130,8 +150,8 @@ def admin_stats(request: Request):
 def admin_events(request: Request):
         
     with db() as c:
-        events = c.execute("SELECT * FROM events WHERE type != 'BOOK_CLUB' ORDER BY created_at DESC").fetchall()
-        book_club_events = c.execute("SELECT * FROM events WHERE type = 'BOOK_CLUB' ORDER BY created_at DESC").fetchall()
+        events = c.execute("SELECT * FROM events WHERE type != 'BOOK_CLUB' ORDER BY event_date, id").fetchall()
+        book_club_events = c.execute("SELECT * FROM events WHERE type = 'BOOK_CLUB' ORDER BY event_date, id").fetchall()
         vip_guests = c.execute("SELECT * FROM vip_guests ORDER BY visit_date DESC, created_at DESC").fetchall()
         settings_rows = c.execute("SELECT key, value FROM book_club_settings").fetchall()
         book_club_settings = {row["key"]: row["value"] for row in settings_rows}
@@ -144,7 +164,17 @@ def admin_events(request: Request):
     event_ids = {e["id"] for e in events} | {e["id"] for e in book_club_events}
     unmatched = [r for r in reg_rows if r["event_id"] not in event_ids]
 
+    now = datetime.datetime.now().isoformat()
+
+    def split(rows):
+        """Upcoming first (undated ones on top), then past ones, latest first."""
+        past = [e for e in rows if e["event_date"] and (e["event_end_date"] or e["event_date"]) < now]
+        past_ids = {e["id"] for e in past}
+        return [e for e in rows if e["id"] not in past_ids], past[::-1]
+
     return templates.TemplateResponse(request, "admin/events.html", {
+        "library_lists": split(events),
+        "book_club_lists": split(book_club_events),
         "events": events,
         "book_club_events": book_club_events,
         "vip_guests": vip_guests,
@@ -185,136 +215,138 @@ async def admin_book_club_settings_update(
 
     return HTMLResponse(f'<meta http-equiv="refresh" content="0;url=/admin/events" />')
 
+class EventDateError(ValueError):
+    pass
+
+def _event_dates(event_date: str, event_end_date: str, month: str, year: str) -> tuple[str, str]:
+    """(start, end) from the form: an exact date and time, or a month and year
+    stored as the last day of that month at 23:59. Empty strings if not given."""
+    if event_date:
+        try:
+            start = datetime.datetime.fromisoformat(event_date)
+            end = datetime.datetime.fromisoformat(event_end_date) if event_end_date else None
+        except ValueError:
+            raise EventDateError("Invalid event date.")
+        if start.year < MIN_EVENT_YEAR:
+            raise EventDateError(f"Event date must be {MIN_EVENT_YEAR} or later.")
+        if end and end < start:
+            raise EventDateError("The event ends before it starts.")
+        return event_date, event_end_date
+    if month or year:
+        if not (month and year):
+            raise EventDateError("Please select both month and year.")
+        try:
+            y, m = int(year), int(month)
+            last_day = calendar.monthrange(y, m)[1]
+        except ValueError:
+            raise EventDateError("Invalid event month or year.")
+        if y < MIN_EVENT_YEAR:
+            raise EventDateError(f"Event year must be {MIN_EVENT_YEAR} or later.")
+        return f"{y:04d}-{m:02d}-{last_day:02d}T23:59", ""
+    return "", ""
+
+def _form_error(message: str) -> HTMLResponse:
+    return HTMLResponse(
+        f'<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<div style="font-family:system-ui;max-width:460px;margin:60px auto;padding:0 16px">'
+        f'<h3>{message}</h3><p><a href="javascript:history.back()">← Back to the form</a></p></div>',
+        status_code=400,
+    )
+
+EVENT_TYPES = ("WORKSHOP", "TRAINING", "SESSION", "ANNOUNCEMENT")
+
 @router.post("/admin/events/add")
+@router.post("/admin/book-club/events/add")
 async def admin_events_add(
     request: Request,
     title: str = Form(...),
-    type: str = Form(...),
+    type: str = Form("WORKSHOP"),
     description: str = Form(""),
     location: str = Form(""),
     date_display: str = Form(""),
-    event_date: str | None = Form(None),  # Optional
-    event_month: str | None = Form(None),  # Optional YYYY-MM when exact date is unknown
+    event_date: str = Form(""),
+    event_end_date: str = Form(""),
     event_month_value: str = Form(""),
     event_year_value: str = Form(""),
-    registration_link: str = Form(""), # Optional override
+    registration_link: str = Form(""),  # Optional override
     color: str = Form("var(--primary)")
 ):
-
-    if type == "BOOK_CLUB":
-        return HTMLResponse("<h3>Please use the separate Book Club Event form.</h3>", status_code=400)
-    
-    now = datetime.datetime.utcnow().isoformat()
-    if event_date:
-        try:
-            parsed_event_date = datetime.datetime.fromisoformat(event_date)
-        except ValueError:
-            return HTMLResponse("<h3>Invalid event date.</h3>", status_code=400)
-        if parsed_event_date.year < MIN_EVENT_YEAR:
-            return HTMLResponse("<h3>Event date must be 2025 or later.</h3>", status_code=400)
-    elif event_month_value or event_year_value:
-        if not event_month_value or not event_year_value:
-            return HTMLResponse("<h3>Please select both event month and event year.</h3>", status_code=400)
-        try:
-            year = int(event_year_value)
-            month = int(event_month_value)
-            if year < MIN_EVENT_YEAR:
-                return HTMLResponse("<h3>Event year must be 2025 or later.</h3>", status_code=400)
-            last_day = calendar.monthrange(year, month)[1]
-            event_date = f"{year:04d}-{month:02d}-{last_day:02d}T23:59"
-            if not date_display:
-                date_display = datetime.date(year, month, 1).strftime("%B %Y")
-        except ValueError:
-            return HTMLResponse("<h3>Invalid event month or year.</h3>", status_code=400)
-    elif event_month:
-        try:
-            year, month = [int(part) for part in event_month.split("-", 1)]
-            if year < MIN_EVENT_YEAR:
-                return HTMLResponse("<h3>Event month must be 2025 or later.</h3>", status_code=400)
-            last_day = calendar.monthrange(year, month)[1]
-            event_date = f"{year:04d}-{month:02d}-{last_day:02d}T23:59"
-            if not date_display:
-                date_display = datetime.date(year, month, 1).strftime("%B %Y")
-        except ValueError:
-            return HTMLResponse("<h3>Invalid event month.</h3>", status_code=400)
-    elif not event_date:
-        event_date = now
+    if request.url.path.startswith("/admin/book-club/"):
+        type = "BOOK_CLUB"
+    elif type not in EVENT_TYPES:
+        return _form_error("Unknown event type.")
+    try:
+        start, end = _event_dates(event_date, event_end_date, event_month_value, event_year_value)
+    except EventDateError as error:
+        return _form_error(str(error))
+    # Without a date a library event would never show up on the site.
+    if not start and type in ("WORKSHOP", "TRAINING", "SESSION"):
+        return _form_error("Please choose a date, or at least a month and year.")
 
     with db() as c:
         c.execute(
-            "INSERT INTO events (title, type, description, location, date_display, event_date, registration_link, color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (title, type, description, location, date_display, event_date, registration_link, color, now)
+            "INSERT INTO events (title, type, description, location, date_display, event_date, event_end_date, registration_link, color, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (title.strip(), type, description.strip(), location.strip(), date_display.strip(), start, end,
+             registration_link.strip(), color, datetime.datetime.utcnow().isoformat())
         )
-    
-    # Redirect back to events page
-    return HTMLResponse(f'<meta http-equiv="refresh" content="0;url=/admin/events" />')
+    return RedirectResponse("/admin/events", status_code=303)
 
-@router.post("/admin/events/delete/{event_id}")
-async def admin_events_delete(event_id: int):
-        
-    with db() as c:
-        c.execute("DELETE FROM events WHERE id=?", (event_id,))
-        
-    return JSONResponse({"ok": True})
-
-@router.post("/admin/book-club/events/add")
-async def admin_book_club_events_add(
-    request: Request,
+@router.post("/admin/events/edit/{event_id}")
+async def admin_events_edit(
+    event_id: int,
     title: str = Form(...),
+    type: str = Form("WORKSHOP"),
     description: str = Form(""),
     location: str = Form(""),
     date_display: str = Form(""),
-    event_date: str | None = Form(None),
-    event_month: str | None = Form(None),
+    event_date: str = Form(""),
+    event_end_date: str = Form(""),
     event_month_value: str = Form(""),
     event_year_value: str = Form(""),
     registration_link: str = Form(""),
     color: str = Form("var(--primary)")
 ):
+    """Change an event in place: its ID stays, so people stay registered."""
+    with db() as c:
+        old = c.execute("SELECT * FROM events WHERE id=?", (event_id,)).fetchone()
+    if not old:
+        return _form_error("This event no longer exists.")
+    if old["type"] == "BOOK_CLUB":
+        type = "BOOK_CLUB"
+    elif type not in EVENT_TYPES:
+        return _form_error("Unknown event type.")
+    try:
+        start, end = _event_dates(event_date, event_end_date, event_month_value, event_year_value)
+    except EventDateError as error:
+        return _form_error(str(error))
+    if not start and type in ("WORKSHOP", "TRAINING", "SESSION"):
+        return _form_error("Please choose a date, or at least a month and year.")
 
-    now = datetime.datetime.utcnow().isoformat()
-    if event_date:
-        try:
-            parsed_event_date = datetime.datetime.fromisoformat(event_date)
-        except ValueError:
-            return HTMLResponse("<h3>Invalid event date.</h3>", status_code=400)
-        if parsed_event_date.year < MIN_EVENT_YEAR:
-            return HTMLResponse("<h3>Event date must be 2025 or later.</h3>", status_code=400)
-    elif event_month_value or event_year_value:
-        if not event_month_value or not event_year_value:
-            return HTMLResponse("<h3>Please select both event month and event year.</h3>", status_code=400)
-        try:
-            year = int(event_year_value)
-            month = int(event_month_value)
-            if year < MIN_EVENT_YEAR:
-                return HTMLResponse("<h3>Event year must be 2025 or later.</h3>", status_code=400)
-            last_day = calendar.monthrange(year, month)[1]
-            event_date = f"{year:04d}-{month:02d}-{last_day:02d}T23:59"
-            if not date_display:
-                date_display = datetime.date(year, month, 1).strftime("%B %Y")
-        except ValueError:
-            return HTMLResponse("<h3>Invalid event month or year.</h3>", status_code=400)
-    elif event_month:
-        try:
-            year, month = [int(part) for part in event_month.split("-", 1)]
-            if year < MIN_EVENT_YEAR:
-                return HTMLResponse("<h3>Event month must be 2025 or later.</h3>", status_code=400)
-            last_day = calendar.monthrange(year, month)[1]
-            event_date = f"{year:04d}-{month:02d}-{last_day:02d}T23:59"
-            if not date_display:
-                date_display = datetime.date(year, month, 1).strftime("%B %Y")
-        except ValueError:
-            return HTMLResponse("<h3>Invalid event month.</h3>", status_code=400)
-    elif not event_date:
-        event_date = now
+    title, date_display = title.strip(), date_display.strip()
+    # The old text names the old date: drop it when only the date was changed.
+    moved = (start[:16], end[:16]) != ((old["event_date"] or "")[:16], (old["event_end_date"] or "")[:16])
+    if moved and date_display == (old["date_display"] or "").strip():
+        date_display = ""
 
     with db() as c:
         c.execute(
-            "INSERT INTO events (title, type, description, location, date_display, event_date, registration_link, color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (title, "BOOK_CLUB", description, location, date_display, event_date, registration_link, color, now)
+            "UPDATE events SET title=?, type=?, description=?, location=?, date_display=?, event_date=?, event_end_date=?, "
+            "registration_link=?, color=? WHERE id=?",
+            (title, type, description.strip(), location.strip(), date_display, start, end,
+             registration_link.strip(), color, event_id)
         )
+        c.execute("UPDATE event_signups SET event_title=? WHERE event_id=? AND event_title=?",
+                  (title, event_id, old["title"]))
+    return RedirectResponse(f"/admin/events#event-{event_id}", status_code=303)
 
-    return HTMLResponse(f'<meta http-equiv="refresh" content="0;url=/admin/events" />')
+@router.post("/admin/events/delete/{event_id}")
+async def admin_events_delete(event_id: int):
+
+    with db() as c:
+        c.execute("DELETE FROM events WHERE id=?", (event_id,))
+
+    return JSONResponse({"ok": True})
 
 @router.post("/admin/vip-guests/add")
 async def admin_vip_guests_add(

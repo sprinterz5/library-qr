@@ -1,5 +1,5 @@
 import calendar
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -20,10 +20,13 @@ def library_home(request: Request):
               AND event_date IS NOT NULL
               AND event_date != ''
               AND datetime(COALESCE(NULLIF(event_end_date, ''), event_date)) >= datetime('now', 'localtime')
-              AND datetime(event_date) < datetime('now', 'localtime', '+30 days')
             ORDER BY datetime(event_date) ASC
             LIMIT 12
         """).fetchall()
+        # The next 30 days, or simply the nearest three when those are quiet.
+        month_ahead = (datetime.now() + timedelta(days=30)).isoformat()
+        soon = [e for e in upcoming_events if e["event_date"] < month_ahead]
+        upcoming_events = soon if len(soon) >= 3 else upcoming_events[:3]
 
         vip_guests = c.execute("""
             SELECT * FROM vip_guests
@@ -75,7 +78,8 @@ def all_events(request: Request):
 
     group_by_key = {group["key"]: group for group in month_groups}
     for event in future_events:
-        group = group_by_key.get((event["event_date"] or "")[:7])
+        # An event that began last month and is still running belongs to this month.
+        group = group_by_key.get(max((event["event_date"] or "")[:7], month_groups[0]["key"]))
         if group:
             group["events"].append(event)
 
@@ -92,8 +96,9 @@ def all_events(request: Request):
         past_groups[-1]["events"].append(event)
 
     return templates.TemplateResponse(request, "events.html", {
-        "month_groups": month_groups,
+        "month_groups": [group for group in month_groups if group["events"]],
         "past_groups": past_groups,
+        "past_count": len(past_events),
     })
 
 @router.get("/book-club", response_class=HTMLResponse)
@@ -109,7 +114,7 @@ def book_club(request: Request):
               AND (
                 event_date IS NULL
                 OR event_date = ''
-                OR event_date >= datetime('now', 'localtime')
+                OR datetime(COALESCE(NULLIF(event_end_date, ''), event_date)) >= datetime('now', 'localtime')
               )
             ORDER BY event_date ASC, created_at DESC
             LIMIT 100
@@ -120,7 +125,7 @@ def book_club(request: Request):
             WHERE type = 'BOOK_CLUB'
               AND event_date IS NOT NULL
               AND event_date != ''
-              AND event_date < datetime('now', 'localtime')
+              AND datetime(COALESCE(NULLIF(event_end_date, ''), event_date)) < datetime('now', 'localtime')
             ORDER BY event_date DESC
             LIMIT 100
         """).fetchall()

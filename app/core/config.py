@@ -1,7 +1,14 @@
 import os
+import time
 from dotenv import load_dotenv
 
 load_dotenv()
+
+# Event times are entered in Kazakhstan time (UTC+5 all year), but the container
+# runs in UTC. A POSIX zone string works without tzdata in the image.
+os.environ.setdefault("TZ", "<+05>-5")
+if hasattr(time, "tzset"):
+    time.tzset()
 
 DB_PATH = os.getenv("DB_PATH", "gateway.db")
 ADMIN_PIN = os.getenv("ADMIN_PIN", "9876")

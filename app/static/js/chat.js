@@ -10,45 +10,13 @@
     const suggestions = [
         { label: '📚 Find a book',          query: 'Help me find a book' },
         { label: '📋 Borrowing rules',      query: 'What are the borrowing rules?' },
-        { label: '📝 APA referencing help',  query: 'How do I reference in APA style?' }
+        { label: '📝 APA referencing help',  query: 'How do I reference in APA style?' },
+        { label: '🕐 Library hours',        query: 'What are the library opening hours?' },
+        { label: '🤖 AI & data science',    query: 'Find books about artificial intelligence and data science' },
+        { label: '📖 Suggest a story',      query: 'Find me a good story book to read' }
     ];
 
     // ── Build HTML ──
-    suggestions.push(
-        { label: 'AI & data science', query: 'Find books about artificial intelligence and data science' },
-        { label: 'Suggest a story', query: 'Find me a good story book to read' },
-        { label: 'Programming', query: 'Find books about programming and software engineering' },
-        { label: 'Cybersecurity', query: 'Find books about cybersecurity' },
-        { label: 'Business & finance', query: 'Find books about business and finance' },
-        { label: 'Academic writing', query: 'Find books about academic writing and English' },
-        { label: 'Library hours', query: 'What are the library opening hours?' },
-        { label: 'Accounting', query: 'Find books about accounting' },
-        { label: 'Economics', query: 'Find books about economics' },
-        { label: 'Marketing', query: 'Find books about marketing' },
-        { label: 'Management', query: 'Find books about management and leadership' },
-        { label: 'Entrepreneurship', query: 'Find books about entrepreneurship' },
-        { label: 'Mathematics', query: 'Find books about mathematics' },
-        { label: 'Statistics', query: 'Find books about statistics' },
-        { label: 'Psychology', query: 'Find books about psychology' },
-        { label: 'Education', query: 'Find books about education and teaching' },
-        { label: 'Research methods', query: 'Find books about research methods' },
-        { label: 'Law', query: 'Find books about law' },
-        { label: 'International relations', query: 'Find books about international relations' },
-        { label: 'Media & communication', query: 'Find books about media and communication' },
-        { label: 'Design', query: 'Find books about graphic design and user experience' },
-        { label: 'Health', query: 'Find books about health and wellbeing' },
-        { label: 'Environment', query: 'Find books about environmental science and sustainability' },
-        { label: 'Engineering', query: 'Find books about engineering' },
-        { label: 'Architecture', query: 'Find books about architecture' },
-        { label: 'History', query: 'Find books about history' },
-        { label: 'Politics', query: 'Find books about politics' },
-        { label: 'Sociology', query: 'Find books about sociology' },
-        { label: 'Languages', query: 'Find books about language learning and linguistics' },
-        { label: 'Literature', query: 'Find books about literature' },
-        { label: 'Art & music', query: 'Find books about art and music' },
-        { label: 'Tourism', query: 'Find books about tourism and hospitality' },
-        { label: 'Sport', query: 'Find books about sport and exercise' }
-    );
 
     const chatHTML = `
         <button class="chat-fab" id="chatFab" title="Chat with AI Librarian" aria-label="Open AI Librarian chat" aria-expanded="false">

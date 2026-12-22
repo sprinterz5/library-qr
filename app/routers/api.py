@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Request, Form, Query
 from fastapi.responses import HTMLResponse, JSONResponse
-from app.core.database import db
+from app.core.database import db, save_reader_name
 from app.core.config import MAX_DAYS
 from app.core.utils import notify_activity, logger
 from app.core.rpa import rpa
@@ -26,6 +26,10 @@ def _lookup_allowed(ip: str) -> bool:
         recent.append(now)
     _lookups[ip] = recent
     return allowed
+
+def reader_name(item: dict) -> str:
+    fields = {f.get("code"): f.get("value") for f in item.get("fieldModels", [])}
+    return f"{fields.get('FIRST_NAME') or ''} {fields.get('LAST_NAME') or ''}".strip()
 
 @router.get("/rpa/health")
 async def rpa_health():
@@ -140,9 +144,9 @@ async def submit(
           <body style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:#0b0f14;color:#e7edf5;margin:0;">
             <div style="max-width:480px;margin:40px auto;padding:16px;">
               <div style="background:#0f1623;border:1px solid #1f2b40;border-radius:18px;padding:18px;text-align:center;">
-                <h2 style="margin:0 0 8px;font-size:20px;">✅ Заявка на возврат создана</h2>
+                <h2 style="margin:0 0 8px;font-size:20px;">✅ Return request sent</h2>
                 <p style="margin:0 0 12px;font-size:14px;color:#9fb0c5;">
-                  Возврат будет подтвержден библиотекарем после физического приема книги.
+                  Hand the book to the librarian. The return is confirmed once they have it.
                 </p>
                 <button onclick="window.location.href='/scan'"
                         style="margin-top:8px;padding:12px 18px;border-radius:999px;border:none;background:#1d4ed8;color:#fff;font-size:15px;font-weight:500;width:100%;max-width:260px;cursor:pointer;">
@@ -155,7 +159,7 @@ async def submit(
         """)
 
     if action == "issue" and not card_barcode:
-        return HTMLResponse("<h3>⚠️ Для Issue нужно выбрать читателя (нажми 'Найти' и выбери из списка)</h3><p><a href='/scan'>Back</a></p>", status_code=400)
+        return HTMLResponse("<h3>⚠️ Enter the last 5 digits of your card first</h3><p><a href='/scan'>Back</a></p>", status_code=400)
 
     rid = None
     if reader_id:
@@ -275,6 +279,9 @@ async def api_readers_search_by_cardcode(request: Request, cardcode: str = Query
             if card == cardcode:
                 # Only what the scan page shows: no email or other profile fields.
                 shown = [f for f in fm if f.get("code") in ("FIRST_NAME", "LAST_NAME", "LIBRARY_CARD_BARCODE")]
+                name = reader_name(item)
+                if name:
+                    save_reader_name(cardcode, name)
                 return {"ok": True, "result": {"parentId": item.get("parentId"), "fieldModels": shown}}
         return {"ok": False, "error": "Reader not found with this cardcode"}
     else:

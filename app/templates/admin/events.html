@@ -3,13 +3,19 @@
 
 {% block title %}Admin — Events{% endblock %}
 
-{% macro when_fields() %}
+{% macro when_fields(event=None) %}
+{% set month_only = event and is_month_only(event) %}
+{% set stored = (event.event_date or "") if event else "" %}
 <div class="when-box">
     <span class="field-label">When</span>
     <div class="form-row">
         <div class="form-group">
             <label>Exact date and time</label>
-            <input type="datetime-local" name="event_date" min="2025-01-01T00:00">
+            <input type="datetime-local" name="event_date" min="2025-01-01T00:00" value="{{ '' if month_only else stored[:16] }}">
+        </div>
+        <div class="form-group">
+            <label>Ends <span class="hint">(optional)</span></label>
+            <input type="datetime-local" name="event_end_date" min="2025-01-01T00:00" value="{{ (event.event_end_date or '')[:16] if event else '' }}">
         </div>
         <div class="form-group">
             <label>…or only month and year</label>
@@ -17,13 +23,13 @@
                 <select name="event_month_value">
                     <option value="">Month</option>
                     {% for m in ["January","February","March","April","May","June","July","August","September","October","November","December"] %}
-                    <option value="{{ '%02d'|format(loop.index) }}">{{ m }}</option>
+                    <option value="{{ '%02d'|format(loop.index) }}" {{ "selected" if month_only and stored[5:7] == '%02d'|format(loop.index) }}>{{ m }}</option>
                     {% endfor %}
                 </select>
                 <select name="event_year_value">
                     <option value="">Year</option>
                     {% for year in range(2025, 2036) %}
-                    <option value="{{ year }}">{{ year }}</option>
+                    <option value="{{ year }}" {{ "selected" if month_only and stored[:4] == year|string }}>{{ year }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -31,13 +37,16 @@
     </div>
     <div class="form-group">
         <label>Text shown instead of the date <span class="hint">(optional)</span></label>
-        <input type="text" name="date_display" placeholder="e.g. Every Friday at 17:00">
+        <input type="text" name="date_display" placeholder="e.g. Every Friday at 17:00" value="{{ (event.date_display or '') if event else '' }}">
+        {% if event %}<span class="hint">If you change only the date, this text is cleared and the new date is shown.</span>{% endif %}
     </div>
 </div>
 {% endmacro %}
 
 {% macro color_select(default) %}
 <select name="color">
+    {# keep a colour set outside this list (seed script) instead of silently replacing it #}
+    {% if default not in ["#92400e", "var(--primary)", "#10b981", "#f59e0b", "#ef4444", "#6366f1", "#8b5cf6"] %}<option value="{{ default }}" selected>Current color</option>{% endif %}
     {% for value, label in [("#92400e", "Book Club brown"), ("var(--primary)", "Blue"), ("#10b981", "Green"), ("#f59e0b", "Orange"), ("#ef4444", "Red"), ("#6366f1", "Indigo"), ("#8b5cf6", "Purple")] %}
     {% if value != "#92400e" or default == "#92400e" %}
     <option value="{{ value }}" {{ "selected" if value == default }}>{{ label }}</option>
@@ -47,7 +56,7 @@
 {% endmacro %}
 
 {% macro event_card(event, badge, fallback_color) %}
-<div class="card event-item" style="--event-color: {{ event.color or fallback_color }};">
+<div class="card event-item" id="event-{{ event.id }}" style="--event-color: {{ event.color or fallback_color }};">
     <div class="event-body">
         <span class="event-badge">{{ badge }}</span>
         <h3>{{ event.title }}</h3>
@@ -55,7 +64,7 @@
         <div class="event-meta">
             <span class="event-id" title="This number goes into Event_ID of the registration form">ID {{ event.id }}</span>
             <span>📍 {{ event.location or "—" }}</span>
-            <span>🗓️ {{ event.date_display or (event.event_date or "Date to be announced")|replace("T", " ") }}</span>
+            <span>🗓️ {{ event_when(event) }}</span>
         </div>
         {% set regs = registrations.get(event.id, []) %}
         <details class="regs">
@@ -86,6 +95,43 @@
             {% else %}
             <p class="hint">No registrations yet. People register with the Register button on the site.</p>
             {% endif %}
+        </details>
+        <details class="regs edit-event">
+            <summary>✏️ Edit</summary>
+            <form action="/admin/events/edit/{{ event.id }}" method="POST" class="admin-form" data-tab="{{ 'bookclub' if event.type == 'BOOK_CLUB' else 'library' }}">
+                <div class="form-group">
+                    <label>Title</label>
+                    <input type="text" name="title" required value="{{ event.title }}">
+                </div>
+                <div class="form-row">
+                    {% if event.type != "BOOK_CLUB" %}
+                    <div class="form-group">
+                        <label>Type</label>
+                        <select name="type">
+                            {% for t in ["WORKSHOP", "TRAINING", "SESSION", "ANNOUNCEMENT"] %}<option value="{{ t }}" {{ "selected" if t == event.type }}>{{ t|capitalize }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    {% endif %}
+                    <div class="form-group">
+                        <label>Location</label>
+                        <input type="text" name="location" value="{{ event.location or '' }}">
+                    </div>
+                    <div class="form-group">
+                        <label>Color</label>
+                        {{ color_select(event.color or fallback_color) }}
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea name="description" rows="3">{{ event.description or '' }}</textarea>
+                </div>
+                {{ when_fields(event) }}
+                <div class="form-group">
+                    <label>External registration link <span class="hint">(optional)</span></label>
+                    <input type="url" name="registration_link" value="{{ event.registration_link or '' }}">
+                </div>
+                <div><button type="submit" class="btn btn-primary">Save changes</button></div>
+            </form>
         </details>
     </div>
     <button type="button" data-id="{{ event.id }}" onclick="deleteEvent(this.dataset.id)" class="btn-icon danger" title="Delete event">🗑️</button>
@@ -164,7 +210,13 @@
     </details>
 
     {% if events %}
-    {% for event in events %}{{ event_card(event, event.type, "var(--primary)") }}{% endfor %}
+    {% for event in library_lists[0] %}{{ event_card(event, event.type, "var(--primary)") }}{% else %}<div class="empty-state">Nothing upcoming.</div>{% endfor %}
+    {% if library_lists[1] %}
+    <details class="past-events">
+        <summary>Past events <span class="count">{{ library_lists[1]|length }}</span></summary>
+        {% for event in library_lists[1] %}{{ event_card(event, event.type, "var(--primary)") }}{% endfor %}
+    </details>
+    {% endif %}
     {% else %}
     <div class="empty-state">No library events yet. Add the first one above.</div>
     {% endif %}
@@ -236,7 +288,13 @@
     </details>
 
     {% if book_club_events %}
-    {% for event in book_club_events %}{{ event_card(event, "BOOK CLUB", "#92400e") }}{% endfor %}
+    {% for event in book_club_lists[0] %}{{ event_card(event, "BOOK CLUB", "#92400e") }}{% else %}<div class="empty-state">Nothing upcoming.</div>{% endfor %}
+    {% if book_club_lists[1] %}
+    <details class="past-events">
+        <summary>Past events <span class="count">{{ book_club_lists[1]|length }}</span></summary>
+        {% for event in book_club_lists[1] %}{{ event_card(event, "BOOK CLUB", "#92400e") }}{% endfor %}
+    </details>
+    {% endif %}
     {% else %}
     <div class="empty-state">No Book Club meetings yet. Add the first one above.</div>
     {% endif %}
@@ -302,12 +360,20 @@
             try { sessionStorage.setItem("adminEventsTab", f.dataset.tab); } catch (e) {}
         })
     );
-    let initial = location.hash.slice(1);
+    // After saving, the server sends back #event-12: open its tab and scroll to it.
+    const target = /^#event-\d+$/.test(location.hash) ? document.querySelector(location.hash) : null;
+    let initial = target ? target.closest(".tab-panel").dataset.panel : location.hash.slice(1);
     try {
         initial = initial || sessionStorage.getItem("adminEventsTab") || "library";
         sessionStorage.removeItem("adminEventsTab");
     } catch (e) {}
     showTab(initial || "library");
+    if (target) {
+        const past = target.closest("details.past-events");
+        if (past) past.open = true;
+        target.scrollIntoView({ block: "center" });
+        target.classList.add("just-saved");
+    }
 
     async function postDelete(url, what) {
         if (!confirm(`Delete this ${what}? This cannot be undone.`)) return;

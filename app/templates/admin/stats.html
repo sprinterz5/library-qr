@@ -40,7 +40,7 @@
             <span class="pill-id">{{ book['barcode'] }}</span>
         </div>
         <div class="row-small">Reader ID {{ book['reader_id'] or "—" }} · Card {{ book['card_barcode'] or "—" }} · {{ book['loan_days'] }} days</div>
-        <div class="row-small">Issued {{ (book['issued_at'] or '')[:16]|replace('T', ' ') }}</div>
+        <div class="row-small">Issued {{ book['issued_at']|local_time }}</div>
     </div>
     {% if book['card_barcode'] and book['card_barcode']|length >= 5 %}
     <div class="card-tail">{{ book['card_barcode'][-5:] }}</div>
@@ -64,8 +64,8 @@
     </div>
     {% if ret['reader_id'] %}<div class="row-small">Reader ID <code>{{ ret['reader_id'] }}</code></div>{% endif %}
     <div class="row-small">
-        Created {{ (ret['created_at'] or '')[:16]|replace('T', ' ') }}
-        {% if ret['approved_at'] %} · Decided {{ ret['approved_at'][:16]|replace('T', ' ') }}{% endif %}
+        Created {{ ret['created_at']|local_time }}
+        {% if ret['approved_at'] %} · Decided {{ ret['approved_at']|local_time }}{% endif %}
     </div>
 </div>
 {% endfor %}

@@ -46,10 +46,10 @@
                             style="--event-color: {{ event.color|default('var(--primary)') }};">
                             <p class="book-club-event-type">{{ event.type.replace("_", " ") }}</p>
                             <h3>{{ event.title }}</h3>
-                            <p>{{ event.description }}</p>
+                            {% if event.description %}<p>{{ event.description }}</p>{% endif %}
                             <div class="book-club-event-meta">
                                 <span>📍 {{ event.location or "Library" }}</span>
-                                <span>🗓️ {{ event.date_display or (event.event_date or "").replace("T", " ") }}</span>
+                                <span>🗓️ {{ event_when(event) }}</span>
                             </div>
                             {% set reg_link = get_event_registration_link(event) %}
                             {% if reg_link %}
@@ -76,10 +76,10 @@
                             style="--event-color: {{ event.color|default('var(--primary)') }};">
                             <p class="book-club-event-type">{{ event.type.replace("_", " ") }}</p>
                             <h3>{{ event.title }}</h3>
-                            <p>{{ event.description }}</p>
+                            {% if event.description %}<p>{{ event.description }}</p>{% endif %}
                             <div class="book-club-event-meta">
                                 <span>📍 {{ event.location or "Library" }}</span>
-                                <span>🗓️ {{ event.date_display or (event.event_date or "").replace("T", " ") }}</span>
+                                <span>🗓️ {{ event_when(event) }}</span>
                             </div>
                         </article>
                         {% endfor %}
@@ -133,6 +133,6 @@
 </main>
 
 <footer class="footer">
-    <p>© 2025 Coventry University Kazakhstan Library</p>
+    <p>© {{ current_year() }} Coventry University Kazakhstan Library</p>
 </footer>
 {% endblock %}

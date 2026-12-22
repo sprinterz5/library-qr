@@ -12,15 +12,19 @@
 </div>
 
 {% if rows %}
+{% set old = rows|selectattr("created_at")|map(attribute="created_at")|map("days_waiting")|select("ge", 7)|list|length %}
+{% if old %}<div class="card returns-note">⏰ {{ old }} request{{ "s" if old != 1 }} waiting for a week or longer. If a book is already back in eLibra, Approve will offer to just close the request.</div>{% endif %}
 {% for r in rows %}
+{% set days = days_since(r['created_at']) %}
 <div class="card">
     <div class="card-header">
-        <b>Request #{{ r['id'] }}</b>
-        <span class="pill-id">{{ r['barcode'] }}</span>
+        {% if r['reader_name'] %}<b>{{ r['reader_name'] }}</b>
+        {% elif r['card_barcode'] %}<b>Card {{ r['card_barcode'][-5:] }} <button type="button" class="link-btn show-name" data-card="{{ r['card_barcode'] }}">Show name</button></b>
+        {% else %}<b>Reader not given</b>{% endif %}
+        {% if days >= 7 %}<span class="status-pill status-PENDING">{{ days }} days</span>{% endif %}
     </div>
-    {% if r['reader_id'] %}<div class="row-small">Reader ID: <code>{{ r['reader_id'] }}</code></div>{% endif %}
-    <div class="row-small">Created: {{ (r['created_at'] or '')[:16]|replace('T', ' ') }}</div>
-    <div class="row-small">IP: {{ r['created_ip'] or "" }}</div>
+    <div class="row-small">Book barcode <code>{{ r['barcode'] }}</code></div>
+    <div class="row-small">Request #{{ r['id'] }} · {{ r['created_at']|local_time }}{% if r['card_barcode'] %} · Card {{ r['card_barcode'] }}{% endif %}</div>
     <div class="btn-row">
         <form method="POST" action="/admin/returns/{{ r['id'] }}/reject" class="return-form"
             id="form-reject-{{ r['id'] }}">
@@ -40,6 +44,25 @@
 
 {% block scripts %}
 <script>
+    document.querySelectorAll('.show-name').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+            btn.disabled = true;
+            btn.textContent = 'Looking up…';
+            try {
+                const res = await fetch(`/admin/readers/${encodeURIComponent(btn.dataset.card)}/name`);
+                const data = await res.json();
+                if (!data.ok) throw new Error(data.error);
+                document.querySelectorAll('.show-name').forEach(function (b) {
+                    if (b.dataset.card === btn.dataset.card && b !== btn) b.parentElement.textContent = data.name;
+                });
+                btn.parentElement.textContent = data.name;
+            } catch (e) {
+                btn.disabled = false;
+                btn.textContent = (e.message || 'Failed') + ' (retry)';
+            }
+        });
+    });
+
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('.return-form').forEach(function (form) {
             form.addEventListener('submit', async function (e) {
