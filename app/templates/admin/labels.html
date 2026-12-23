@@ -1,0 +1,82 @@
+{% extends "admin/base.html" %}
+{% set active_nav = "labels" %}
+
+{% block title %}Admin — QR labels{% endblock %}
+
+{% block admin_content %}
+<div class="page-head">
+    <div>
+        <h1>QR labels</h1>
+        <p>Labels for books: QR code, barcode and number. 56 on an A4 sheet, same as the ones already on the books.</p>
+    </div>
+</div>
+
+<section class="card">
+    <label class="lb-label" for="labelCodes">Barcodes, one per line</label>
+    <textarea id="labelCodes" rows="7" placeholder="2100000000014&#10;2100000000022" spellcheck="false"></textarea>
+    <p class="lb-hint">Or take them from an eLibra Excel export with an “Item barcode” column:
+        <input type="file" id="labelFile" accept=".xlsx" aria-label="Excel file from eLibra" /></p>
+    <div class="lb-range">
+        <div><label class="lb-label" for="labelFrom">Print from barcode</label><input id="labelFrom" placeholder="first in the list" autocomplete="off" /></div>
+        <div><label class="lb-label" for="labelTo">to barcode</label><input id="labelTo" placeholder="last in the list" autocomplete="off" /></div>
+    </div>
+    <div class="lb-actions">
+        <button type="button" class="btn btn-primary" id="labelPrint" disabled>Print or save as PDF</button>
+        <span id="labelStatus" role="status"></span>
+    </div>
+    <p class="lb-hint">In the print window choose A4 and scale 100%.</p>
+</section>
+
+<section class="card" id="labelPreviewCard" hidden>
+    <h2 class="lb-title">First page</h2>
+    <div id="labelPreview"></div>
+</section>
+
+<section class="card">
+    <h2 class="lb-title">QR code for any link</h2>
+    <form id="linkForm" class="lb-link">
+        <input id="linkText" placeholder="https://…" aria-label="Link" autocomplete="off" />
+        <button type="submit" class="btn btn-primary" id="linkSave" disabled>Download PNG</button>
+    </form>
+    <div id="linkStatus" role="status"></div>
+    <div id="linkPreview"></div>
+</section>
+
+<style>
+    .lb-label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+    .lb-hint { font-size: 13px; color: var(--text-muted); margin: 10px 0; }
+    .lb-title { font-size: 16px; margin: 0 0 12px; }
+    #labelCodes { width: 100%; font-family: ui-monospace, monospace; font-size: 14px; resize: vertical; }
+    #labelFile { width: auto; max-width: 100%; border: none; padding: 4px; }
+    .lb-range { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 14px 0; }
+    .lb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+    .lb-actions .btn, .lb-link .btn { width: auto; margin: 0; }
+    #labelStatus, #linkStatus { font-size: 14px; color: var(--text-muted); }
+    .lb-link { display: flex; flex-wrap: wrap; gap: 10px; }
+    .lb-link input { flex: 1 1 220px; }
+    #linkPreview .lb-qr { width: 180px; height: 180px; margin-top: 12px; display: block; }
+
+    /* Sizes are in millimetres: 7 x 30 = 210, 8 x 37 = 296. */
+    #labelPreview { overflow-x: auto; }
+    #labelPreview .lb-page { border: 1px solid var(--border); }
+    .lb-page { width: 210mm; height: 296mm; display: grid; grid-template: repeat(8, 37mm) / repeat(7, 30mm); background: #fff; overflow: hidden; }
+    .lb { width: 30mm; height: 37mm; display: flex; flex-direction: column; align-items: center; }
+    .lb .lb-qr { width: 27mm; height: 27mm; display: block; }
+    .lb .lb-bar { width: 26mm; height: 5mm; display: block; }
+    .lb-text { font: 3.2mm/3.9mm Arial, Helvetica, sans-serif; color: #000; white-space: nowrap; }
+
+    #printSheet { display: none; }
+    @page { size: A4 portrait; margin: 0; }
+    @media print {
+        body { background: #fff; }
+        body > *:not(#printSheet) { display: none !important; }
+        #printSheet { display: block; }
+        #printSheet .lb-page { break-after: page; }
+        #printSheet .lb-page:last-child { break-after: auto; }
+    }
+</style>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/labels.js?v={{ asset_version }}"></script>
+{% endblock %}

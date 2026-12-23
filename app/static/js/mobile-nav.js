@@ -18,10 +18,10 @@
 
     if (location.pathname !== '/') return;
     // Home keeps its sections on one page: /#borrowing, /#contact…
-    const inSheet = new Set([...sheet.querySelectorAll('a')].map(a => a.hash.slice(1)).filter(Boolean));
+    const inSection = (id) => Boolean(id && document.getElementById(id)?.closest('.section'));
     function mark() {
         const tab = location.hash.slice(1);
-        const name = inSheet.has(tab) ? 'more' : tab === 'search' ? 'search' : 'home';
+        const name = inSection(tab) ? 'more' : tab === 'search' ? 'search' : 'home';
         document.querySelectorAll('[data-mnav]').forEach(n => n.classList.toggle('active', n.dataset.mnav === name));
     }
     document.querySelector('[data-mnav="home"]').addEventListener('click', (e) => {
@@ -32,11 +32,11 @@
     });
     window.addEventListener('popstate', () => {
         mark();
-        if (inSheet.has(location.hash.slice(1))) requestAnimationFrame(() => window.scrollTo(0, 0));
+        if (inSection(location.hash.slice(1))) requestAnimationFrame(() => window.scrollTo(0, 0));
     });
     mark();
     // Opened from another page: the browser jumps to the section and hides its title under the header.
-    if (inSheet.has(location.hash.slice(1))) {
+    if (inSection(location.hash.slice(1))) {
         window.addEventListener('load', () => setTimeout(() => window.scrollTo({ top: 0, behavior: 'instant' }), 50));
     }
 })();

@@ -22,6 +22,7 @@ VIP_UPLOAD_DIR = Path(os.getenv("UPLOADS_DIR", "data/uploads")) / "vip_guests"
 VIP_UPLOAD_URL = "/static/uploads/vip_guests"
 ALLOWED_VIP_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 MIN_EVENT_YEAR = 2025
+MAX_LABELS_FILE = 10 * 1024 * 1024
 
 @router.get("/admin", response_class=HTMLResponse)
 async def admin_root():
@@ -122,6 +123,39 @@ async def admin_returns_action(req_id: int, action: str):
 @router.get("/admin/search", response_class=HTMLResponse)
 def admin_search(request: Request):
     return templates.TemplateResponse(request, "admin/search.html", {})
+
+@router.get("/admin/labels", response_class=HTMLResponse)
+def admin_labels(request: Request):
+    return templates.TemplateResponse(request, "admin/labels.html", {})
+
+@router.post("/admin/labels/barcodes")
+def admin_labels_barcodes(file: UploadFile = File(...)):
+    """Barcodes from an eLibra Excel export (the "Item barcode" column)."""
+    from openpyxl import load_workbook
+
+    content = file.file.read(MAX_LABELS_FILE + 1)
+    if len(content) > MAX_LABELS_FILE:
+        return JSONResponse({"ok": False, "error": "The file is larger than 10 MB."}, status_code=413)
+    try:
+        rows = load_workbook(io.BytesIO(content), read_only=True, data_only=True).active.iter_rows(values_only=True)
+        column, barcodes = None, []
+        for row in rows:
+            if column is None:
+                names = [str(v or "").strip().lower() for v in row]
+                column = next((i for i, n in enumerate(names) if n == "item barcode"), None)
+                if column is None:
+                    column = next((i for i, n in enumerate(names) if n == "barcode"), None)
+                continue
+            value = row[column] if column < len(row) else None
+            if isinstance(value, float) and value.is_integer():
+                value = int(value)
+            if value is not None and str(value).strip():
+                barcodes.append(str(value).strip())
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Could not read this file. Save it as .xlsx and try again."}, status_code=400)
+    if column is None:
+        return JSONResponse({"ok": False, "error": "There is no “Item barcode” column in this file."}, status_code=400)
+    return JSONResponse({"ok": True, "barcodes": barcodes})
 
 @router.get("/admin/stats", response_class=HTMLResponse)
 def admin_stats(request: Request):

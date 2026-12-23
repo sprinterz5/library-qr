@@ -29,29 +29,12 @@ document.addEventListener('DOMContentLoaded', () => {
             // Show/hide sections
             sections.forEach(section => section.classList.toggle('active', section.id === tabId));
 
-            // Show/hide sidebar (for borrowing and referencing)
-            const sidebarBorrowing = document.getElementById('sidebar-borrowing');
-            const sidebarReferencing = document.getElementById('sidebar-referencing');
-
-            if (tabId === 'borrowing' || tabId === 'referencing') {
-                sidebar.classList.add('visible');
-
-                // Toggle specific sidebar content
-                if (tabId === 'borrowing') {
-                    if (sidebarBorrowing) sidebarBorrowing.style.display = 'block';
-                    if (sidebarReferencing) sidebarReferencing.style.display = 'none';
-                    if (!document.querySelector('#borrowing .subsection.active')) {
-                        switchSubsection('overview');
-                    }
-                } else {
-                    if (sidebarBorrowing) sidebarBorrowing.style.display = 'none';
-                    if (sidebarReferencing) sidebarReferencing.style.display = 'block';
-                    if (!document.querySelector('#referencing .subsection.active')) {
-                        switchSubsection('apa-style');
-                    }
-                }
-            } else {
-                sidebar.classList.remove('visible');
+            // The side menu, for sections split into parts
+            const group = document.getElementById('sidebar-' + tabId);
+            sidebar.classList.toggle('visible', Boolean(group));
+            document.querySelectorAll('.sidebar-group').forEach(g => { g.style.display = g === group ? 'block' : 'none'; });
+            if (group && !document.querySelector(`#${tabId} .subsection.active`)) {
+                switchSubsection(group.querySelector('.sidebar-link').getAttribute('href').slice(1));
             }
         }
     }
@@ -68,19 +51,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Switch to a specific subsection within borrowing/referencing/resources
     function switchSubsection(subsectionId) {
-        // Update sidebar links (if match)
-        sidebarLinks.forEach(link => {
-            const linkTarget = link.getAttribute('href').substring(1);
-            if (linkTarget === subsectionId) {
-                link.classList.add('active');
-            } else {
-                // Only remove active if it's in the same group? 
-                // Actually sidebarLinks are only for borrowing/referencing.
-                // We can just toggle all based on match.
-                link.classList.toggle('active', linkTarget === subsectionId);
-            }
-        });
-
         // Find the target element to identify its parent section
         const targetEl = document.getElementById(subsectionId);
         if (!targetEl) return;
@@ -93,6 +63,10 @@ document.addEventListener('DOMContentLoaded', () => {
         sectionSubsections.forEach(sub => {
             sub.classList.toggle('active', sub.id === subsectionId);
         });
+        // Mark the link in this section's own menu; other sections keep theirs.
+        document.querySelectorAll(`#sidebar-${parentSection.id} .sidebar-link`).forEach(link => {
+            link.classList.toggle('active', link.getAttribute('href') === '#' + subsectionId);
+        });
     }
 
     // Sidebar link click handlers (switch subsections)
@@ -101,11 +75,20 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             const targetId = link.getAttribute('href').substring(1);
             switchSubsection(targetId);
+            history.replaceState(null, '', '#' + targetId); // so the open part can be shared as a link
+            window.scrollTo(0, 0);
         });
     });
 
-    // Open the tab from the address (/#borrowing), so links and Back work; Home otherwise.
-    const tabFromHash = () => (tabIds.has(location.hash.slice(1)) ? location.hash.slice(1) : 'home');
-    window.addEventListener('popstate', () => switchTab(tabFromHash()));
-    switchTab(tabFromHash());
+    // Open what the address names: a tab (/#borrowing) or a part of one (/#learning-to-learn); Home otherwise.
+    function openFromHash() {
+        const id = location.hash.slice(1);
+        if (tabIds.has(id)) return switchTab(id);
+        const part = [...subsections].find(sub => sub.id && sub.id === id);
+        if (!part) return switchTab('home');
+        switchTab(part.closest('.section').id);
+        switchSubsection(id);
+    }
+    window.addEventListener('popstate', openFromHash);
+    openFromHash();
 });
